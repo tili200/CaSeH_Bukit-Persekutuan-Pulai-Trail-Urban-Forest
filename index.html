@@ -1,0 +1,2150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bukit Persekutuan &amp; Pulai Trail Urban Forest — Interactive Map &amp; Conservation Journey</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            forest: {
+              950: '#0b1f16',
+              900: '#143628',
+              800: '#1c4a37',
+              700: '#256148',
+              600: '#317d5d',
+              100: '#e4efe9',
+              50: '#f3f8f5',
+            },
+            parchment: {
+              50: '#fbfaf7',
+              100: '#f6f4ee',
+              200: '#ebe6d9',
+              300: '#dcd3bf',
+            },
+            amber: {
+              500: '#d9822b',
+              600: '#b86819',
+            },
+            river: {
+              500: '#0ea5e9',
+              600: '#0284c7',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f6f4ee;
+      color: #143628;
+      overflow-x: hidden;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f6f4ee; }
+    ::-webkit-scrollbar-thumb { background: #c5beae; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #143628; }
+
+    /* Pulsing animations for active markers & hotspots */
+    @keyframes pulseRing {
+      0% { transform: scale(0.85); opacity: 0.9; }
+      70% { transform: scale(1.9); opacity: 0; }
+      100% { transform: scale(1.9); opacity: 0; }
+    }
+    .pulse-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -24; }
+    }
+    .trail-active-flow {
+      animation: dashFlow 1.2s linear infinite;
+    }
+
+    /* Map SVG cursor states */
+    #map-canvas-wrapper {
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+    #map-canvas-wrapper.grabbing {
+      cursor: grabbing;
+    }
+
+    /* Interactive POI Marker styling */
+    .poi-node {
+      cursor: pointer;
+      transition: transform 0.2s ease, filter 0.2s ease;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    .poi-node:hover {
+      transform: scale(1.16);
+      filter: drop-shadow(0 3px 6px rgba(20, 54, 40, 0.35));
+    }
+    .poi-node.selected .poi-core {
+      stroke: #d9822b;
+      stroke-width: 3.5px;
+    }
+
+    /* Smooth layer toggling */
+    .map-layer {
+      transition: opacity 0.28s ease;
+    }
+    .map-layer.layer-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* No scrollbar utility for horizontal toolbar */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-parchment-100 text-forest-900">
+
+  <!-- ==================== 1. HEADER BAR ==================== -->
+  <header class="bg-forest-900 text-parchment-50 border-b border-forest-800 shadow-md z-30 sticky top-0">
+    <div class="max-w-[1920px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <!-- Brand & Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-forest-800 border border-forest-600 flex items-center justify-center shadow-inner shrink-0">
+          <!-- Custom Leaf + GIS Contour Emblem -->
+          <svg class="w-6 h-6 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21c-4.5-2.5-7-6.5-7-11 0-3.5 2.5-6.5 7-7 4.5.5 7 3.5 7 7 0 4.5-2.5 8.5-7 11z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18M12 10l4-3M12 14l-4-3" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-wide uppercase bg-amber-500/20 text-amber-400 border border-amber-500/40">
+              CaSeH Environment × Free Tree Society (FTS) × MNS
+            </span>
+            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono bg-forest-800 text-forest-100 border border-forest-700">
+              SULAM Inspire 2026 • MSU FHLS
+            </span>
+          </div>
+          <h1 class="font-display font-bold text-base sm:text-lg lg:text-xl tracking-tight text-white leading-tight mt-0.5">
+            Bukit Persekutuan &amp; Pulai Trail Interactive Explorer
+          </h1>
+        </div>
+      </div>
+
+      <!-- Map View Switcher & Guided Tour Quick-Action -->
+      <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-between lg:justify-end">
+        <!-- View Switcher Pill -->
+        <div class="inline-flex p-1 rounded-xl bg-forest-950/80 border border-forest-700/80 shadow-inner" role="tablist">
+          <button id="btn-view-pulai" onclick="switchMapView('pulai')"
+            class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-forest-600 text-white shadow">
+            <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+            </svg>
+            <span>Pulai Trail Footprint <span class="hidden sm:inline opacity-85 font-normal">(1.2 km Smart Trail)</span></span>
+          </button>
+          <button id="btn-view-regional" onclick="switchMapView('regional')"
+            class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-forest-100 hover:text-white">
+            <svg class="w-4 h-4 text-river-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>Bukit Persekutuan Regional Map <span class="hidden sm:inline opacity-85 font-normal">(MNS)</span></span>
+          </button>
+        </div>
+
+        <!-- Quick-Action 7-Stop Guided Journey -->
+        <button onclick="startGuidedJourney()"
+          class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white font-semibold text-xs sm:text-sm shadow-md transition-all flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+          </svg>
+          <span>Start 7-Stop Guided Journey</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== 2. MAIN WORKSPACE (MAP 68% + INSPECTOR 32%) ==================== -->
+  <main class="flex-1 flex flex-col lg:flex-row max-w-[1920px] w-full mx-auto overflow-hidden">
+
+    <!-- LEFT/CENTER: INTERACTIVE GIS MAP VIEWPORT (~68% on desktop) -->
+    <section class="relative w-full lg:w-[68%] h-[62vh] sm:h-[68vh] lg:h-[calc(100vh-66px)] bg-[#eae5d7] border-b lg:border-b-0 lg:border-r border-parchment-300 overflow-hidden flex flex-col">
+
+      <!-- Floating Zone Zoom Toolbar (Top of Map) -->
+      <div class="absolute top-3 left-3 right-3 z-20 pointer-events-none flex items-center justify-between gap-2">
+        <div id="zone-toolbar" class="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-white/95 backdrop-blur-md px-2.5 py-1.5 rounded-2xl shadow-lg border border-parchment-300 max-w-full">
+          <!-- Populated dynamically via JS based on active map view -->
+        </div>
+      </div>
+
+      <!-- Active Camera / Coordinates Status Pill (Top-Right under toolbar on desktop) -->
+      <div class="hidden sm:flex absolute top-16 right-3 z-10 pointer-events-none items-center gap-2 bg-forest-900/85 backdrop-blur-sm text-parchment-50 px-3 py-1 rounded-full text-[11px] font-mono shadow">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span id="hud-zone-label">View: Full 13-Acre Pulai Trail</span>
+        <span class="opacity-50">|</span>
+        <span id="hud-zoom-level">100%</span>
+      </div>
+
+      <!-- Interactive SVG Canvas Wrapper -->
+      <div id="map-canvas-wrapper" class="w-full h-full relative flex items-center justify-center">
+        <!-- =================== MAP 1: PULAI TRAIL FOOTPRINT (1.2 KM SMART TRAIL) =================== -->
+        <svg id="svg-pulai" viewBox="0 0 1200 840" class="w-full h-full select-none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <!-- Parchment & Terrain Gradients -->
+            <linearGradient id="forestBaseGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#3c6e47" />
+              <stop offset="55%" stop-color="#487c4f" />
+              <stop offset="100%" stop-color="#35613e" />
+            </linearGradient>
+            <linearGradient id="highlandRidgeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#2a5233" stop-opacity="0.7" />
+              <stop offset="100%" stop-color="#487c4f" stop-opacity="0" />
+            </linearGradient>
+            <radialGradient id="pondWaterGrad" cx="40%" cy="40%" r="60%">
+              <stop offset="0%" stop-color="#7dd3fc" />
+              <stop offset="65%" stop-color="#0ea5e9" />
+              <stop offset="100%" stop-color="#0369a1" />
+            </radialGradient>
+            <!-- Subtle topographic pattern -->
+            <pattern id="contourPattern" width="120" height="120" patternUnits="userSpaceOnUse">
+              <path d="M0 60 Q 30 40, 60 60 T 120 60" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1.2" />
+              <path d="M0 20 Q 40 5, 80 20 T 120 20" fill="none" stroke="#ffffff" stroke-opacity="0.05" stroke-width="1" />
+            </pattern>
+            <!-- Drop shadow for badges -->
+            <filter id="softShadow" x="-15%" y="-15%" width="130%" height="130%">
+              <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0b1f16" flood-opacity="0.28" />
+            </filter>
+          </defs>
+
+          <!-- Pan/Zoom Transform Group -->
+          <g id="pulai-viewport-group">
+            <!-- Surrounding Urban & Neighborhood Context Background -->
+            <rect x="-400" y="-300" width="2000" height="1500" fill="#f3efe4" />
+
+            <!-- Layer: Surrounding Roads & Urban Landmarks -->
+            <g id="layer-pulai-roads" class="map-layer">
+              <!-- Bangsar Residential Blocks (West) -->
+              <g fill="#e6e0d0" stroke="#d5ccb8" stroke-width="1">
+                <rect x="60" y="95" width="95" height="32" rx="4" />
+                <rect x="175" y="95" width="125" height="32" rx="4" />
+                <rect x="60" y="290" width="110" height="45" rx="4" />
+                <rect x="60" y="365" width="135" height="42" rx="4" />
+                <rect x="60" y="455" width="125" height="48" rx="4" />
+                <rect x="60" y="535" width="105" height="44" rx="4" />
+              </g>
+
+              <!-- Jalan Limau Besar & Jalan Limau Purut -->
+              <path d="M 40 348 L 365 348" stroke="#ded7c5" stroke-width="14" stroke-linecap="round" />
+              <path d="M 40 515 L 330 515" stroke="#ded7c5" stroke-width="14" stroke-linecap="round" />
+
+              <!-- Jalan Kelantan (North-East Arterial) -->
+              <path d="M 520 20 Q 820 35, 1180 120" stroke="#d6cfc0" stroke-width="22" fill="none" />
+              <path d="M 520 20 Q 820 35, 1180 120" stroke="#ffffff" stroke-width="1.5" stroke-dasharray="8 8" fill="none" opacity="0.7" />
+
+              <!-- Jalan Hospital & Jalan Johor (Southern Corridor) -->
+              <path d="M 490 790 Q 520 630, 620 585 Q 720 555, 815 620 Q 900 685, 985 785" stroke="#d6cfc0" stroke-width="24" fill="none" />
+              <path d="M 490 790 Q 520 630, 620 585 Q 720 555, 815 620 Q 900 685, 985 785" stroke="#ffffff" stroke-width="1.5" stroke-dasharray="8 8" fill="none" opacity="0.7" />
+
+              <!-- Istana Kedah & Istana Johor Estates -->
+              <rect x="1030" y="455" width="140" height="105" rx="12" fill="#e8e2d3" stroke="#cfc6b2" stroke-width="1.5" />
+              <rect x="585" y="695" width="165" height="75" rx="12" fill="#e8e2d3" stroke="#cfc6b2" stroke-width="1.5" />
+
+              <!-- Road & Neighborhood Typography -->
+              <text x="195" y="255" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="24" fill="#2d5a3c" letter-spacing="2">BANGSAR</text>
+              <text x="275" y="114" font-size="11" font-weight="600" fill="#5c665e" letter-spacing="0.8">BANGSAR INDAH</text>
+              <text x="115" y="343" font-size="11" font-weight="600" fill="#5c665e">Jalan Limau Besar</text>
+              <text x="115" y="510" font-size="11" font-weight="600" fill="#5c665e">Jalan Limau Purut</text>
+
+              <text x="975" y="52" font-size="12" font-weight="700" fill="#4f5951" transform="rotate(11 975 52)">Jalan Kelantan</text>
+              <text x="582" y="576" font-size="11" font-weight="600" fill="#4f5951" transform="rotate(-14 582 576)">Jalan Hospital</text>
+              <text x="900" y="715" font-size="11" font-weight="600" fill="#4f5951" transform="rotate(42 900 715)">Jalan Johor</text>
+
+              <text x="665" y="672" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="20" fill="#2d5a3c" text-anchor="middle" letter-spacing="1.5">BUKIT</text>
+              <text x="665" y="694" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="20" fill="#2d5a3c" text-anchor="middle" letter-spacing="1.5">PERSEKUTUAN</text>
+              <text x="665" y="732" font-size="11" font-weight="700" fill="#5c665e" text-anchor="middle" letter-spacing="0.8">ISTANA JOHOR</text>
+
+              <text x="1100" y="505" font-size="11" font-weight="700" fill="#5c665e" text-anchor="middle" letter-spacing="0.8">ISTANA KEDAH</text>
+            </g>
+
+            <!-- 13-ACRE PULAI TRAIL URBAN FOREST POLYGON (Exact Footprint Geometry) -->
+            <g id="pulai-forest-boundary">
+              <!-- Outer Forest Drop Shadow -->
+              <path d="M 455 58 L 690 78 L 895 110 L 1060 155 L 1175 215 L 1165 360 L 1045 430 L 965 550 L 845 555 L 745 525 L 665 545 L 555 555 L 455 625 L 385 735 L 330 740 L 320 675 L 385 620 L 465 565 L 590 500 L 655 460 L 580 390 L 495 335 L 445 255 L 390 175 L 415 115 Z"
+                    fill="#143628" opacity="0.16" transform="translate(4, 6)" />
+              <!-- Main 13-Acre Forest Canopy Polygon -->
+              <path d="M 455 58 L 690 78 L 895 110 L 1060 155 L 1175 215 L 1165 360 L 1045 430 L 965 550 L 845 555 L 745 525 L 665 545 L 555 555 L 455 625 L 385 735 L 330 740 L 320 675 L 385 620 L 465 565 L 590 500 L 655 460 L 580 390 L 495 335 L 445 255 L 390 175 L 415 115 Z"
+                    fill="url(#forestBaseGrad)" stroke="#234d30" stroke-width="2.5" />
+              <!-- Subtle Topographic Overlay -->
+              <path d="M 455 58 L 690 78 L 895 110 L 1060 155 L 1175 215 L 1165 360 L 1045 430 L 965 550 L 845 555 L 745 525 L 665 545 L 555 555 L 455 625 L 385 735 L 330 740 L 320 675 L 385 620 L 465 565 L 590 500 L 655 460 L 580 390 L 495 335 L 445 255 L 390 175 L 415 115 Z"
+                    fill="url(#contourPattern)" />
+              <!-- Northern Highland Ridge Elevation Shading (Loop 3 Climb) -->
+              <path d="M 455 58 L 690 78 L 895 110 L 1060 155 L 1040 235 L 820 205 L 590 185 L 415 115 Z"
+                    fill="url(#highlandRidgeGrad)" />
+            </g>
+
+            <!-- Layer: TRiP QR Code Zones (Zones A - E Shaded Sectors) -->
+            <g id="layer-pulai-zones" class="map-layer">
+              <!-- Zone A Sector (SW Entry Corridor) -->
+              <path d="M 325 675 L 465 565 L 560 515 L 575 550 L 455 625 L 385 735 L 330 740 Z"
+                    fill="#fbbf24" fill-opacity="0.14" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="4 4" />
+              <!-- Zone B Sector (South Loop & Boysen) -->
+              <path d="M 560 515 L 655 460 L 795 450 L 845 555 L 745 525 L 665 545 L 575 550 Z"
+                    fill="#38bdf8" fill-opacity="0.13" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="4 4" />
+              <!-- Zone C Sector (West Ridge, Bercium & Pentatonia) -->
+              <path d="M 390 175 L 590 185 L 655 340 L 655 460 L 580 390 L 495 335 L 445 255 Z"
+                    fill="#a78bfa" fill-opacity="0.14" stroke="#a78bfa" stroke-width="1.2" stroke-dasharray="4 4" />
+              <!-- Zone D Sector (North Highland, Centipemu & Eagle Perch) -->
+              <path d="M 415 115 L 455 58 L 690 78 L 895 110 L 1040 150 L 980 275 L 790 285 L 590 185 Z"
+                    fill="#f87171" fill-opacity="0.13" stroke="#f87171" stroke-width="1.2" stroke-dasharray="4 4" />
+              <!-- Zone E Sector (East Aquatic & Fernery: AyeR 1&2, Putat, Oil Palm) -->
+              <path d="M 790 285 L 980 275 L 1040 150 L 1175 215 L 1165 360 L 1045 430 L 965 550 L 845 555 L 795 450 Z"
+                    fill="#34d399" fill-opacity="0.14" stroke="#34d399" stroke-width="1.2" stroke-dasharray="4 4" />
+            </g>
+
+            <!-- Layer: Pulai Loops 1, 2 & 3 (Color-Coded Interconnected Trail Network) -->
+            <g id="layer-pulai-trails" class="map-layer">
+              <!-- Main Entry Spine from Trailhead (Zone A -> Junction) -->
+              <path id="trail-entry" d="M 358 692 Q 388 665, 415 655 Q 445 642, 465 605 Q 535 552, 650 485"
+                    fill="none" stroke="#f59e0b" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+
+              <!-- PULAI LOOP 1 (Central Core Loop - Golden Amber) -->
+              <path id="trail-loop-1" d="M 650 485 Q 685 455, 725 452 Q 775 448, 825 422 Q 860 390, 845 335 Q 832 285, 855 245 Q 815 225, 765 235 Q 725 245, 695 215 Q 655 260, 675 315 Q 695 365, 692 425 Q 688 465, 650 485 Z"
+                    fill="none" stroke="#fbbf24" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+
+              <!-- PULAI LOOP 2 (Eastern Biodiversity Loop - Emerald Lime) -->
+              <path id="trail-loop-2" d="M 855 245 Q 915 212, 985 208 Q 1035 205, 1055 255 Q 1082 232, 1118 248 Q 1138 295, 1102 332 Q 1052 348, 995 362 Q 955 395, 945 455 Q 925 505, 865 512 Q 825 505, 825 422"
+                    fill="none" stroke="#a3e635" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+
+              <!-- PULAI LOOP 3 (Northern Highland Climb - Coral Red-Orange Dashed/Solid) -->
+              <path id="trail-loop-3" d="M 695 215 Q 635 190, 575 182 Q 505 165, 455 135 Q 425 118, 405 135"
+                    fill="none" stroke="#fbbf24" stroke-width="4.5" stroke-linecap="round" />
+              <path id="trail-loop-3-ridge" d="M 455 112 Q 585 112, 725 138 Q 845 162, 945 212"
+                    fill="none" stroke="#f97316" stroke-width="4.5" stroke-dasharray="10 7" stroke-linecap="round" />
+
+              <!-- Trail Loop Title Labels directly on Map -->
+              <g font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="15" fill="#fef3c7" letter-spacing="1" filter="url(#softShadow)">
+                <text x="760" y="318" text-anchor="middle">PULAI</text>
+                <text x="760" y="336" text-anchor="middle">LOOP 1</text>
+
+                <text x="975" y="295" text-anchor="middle" fill="#ecfccb">PULAI</text>
+                <text x="975" y="313" text-anchor="middle" fill="#ecfccb">LOOP 2</text>
+
+                <text x="645" y="112" text-anchor="middle" fill="#ffedd5">PULAI LOOP 3</text>
+              </g>
+            </g>
+
+            <!-- Layer: AyeR Aquatic Habitats (AyeR 1 & 2, Frog Pond, Entrance Pond) -->
+            <g id="layer-pulai-water" class="map-layer">
+              <!-- Entrance Pond (Zone A) -->
+              <g class="poi-node" data-poi="entrance-pond" onclick="selectPOI('entrance-pond')">
+                <ellipse cx="442" cy="648" rx="18" ry="11" fill="url(#pondWaterGrad)" stroke="#bae6fd" stroke-width="1.5" />
+                <text x="442" y="672" font-size="11" font-weight="700" fill="#e0f2fe" text-anchor="middle">Pond</text>
+              </g>
+
+              <!-- AyeR 1 & 2 Revitalised Wildlife Ponds (Cliff Runoff Pathway) -->
+              <g class="poi-node" data-poi="ayer-ponds" onclick="selectPOI('ayer-ponds')">
+                <!-- Cliff Runoff Trickle Line -->
+                <path d="M 885 335 Q 875 360, 868 380" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="3 3" fill="none" />
+                <!-- Pond 1 & Pond 2 -->
+                <ellipse cx="866" cy="388" rx="16" ry="11" fill="url(#pondWaterGrad)" stroke="#7dd3fc" stroke-width="2" />
+                <ellipse cx="882" cy="406" rx="15" ry="10" fill="url(#pondWaterGrad)" stroke="#7dd3fc" stroke-width="2" />
+                <circle cx="874" cy="397" r="24" fill="none" stroke="#38bdf8" stroke-width="1.5" class="pulse-ring" />
+                <g filter="url(#softShadow)">
+                  <rect x="832" y="346" width="84" height="32" rx="6" fill="#0c4a6e" stroke="#38bdf8" stroke-width="1.2" />
+                  <text x="874" y="361" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="12" fill="#ffffff" text-anchor="middle">AyeR 1 &amp; 2</text>
+                  <text x="874" y="373" font-size="9" font-weight="600" fill="#7dd3fc" text-anchor="middle">Wildlife Ponds</text>
+                </g>
+              </g>
+
+              <!-- Frog Pond (Amphibian Breeding Habitat) -->
+              <g class="poi-node" data-poi="frog-pond" onclick="selectPOI('frog-pond')">
+                <path d="M 875 438 Q 905 432, 922 448 Q 912 468, 882 464 Z" fill="url(#pondWaterGrad)" stroke="#bae6fd" stroke-width="1.8" />
+                <text x="862" y="445" font-size="11" font-weight="700" fill="#e0f2fe" text-anchor="end">Frog</text>
+                <text x="862" y="457" font-size="11" font-weight="700" fill="#e0f2fe" text-anchor="end">Pond</text>
+              </g>
+            </g>
+
+            <!-- Layer: Placemaking Project Areas (Areas 1 - 5) -->
+            <g id="layer-pulai-placemaking" class="map-layer">
+              <!-- Placemaking Area 1 -->
+              <g class="poi-node" data-poi="placemaking-1" onclick="selectPOI('placemaking-1')">
+                <rect x="652" y="502" width="88" height="28" rx="6" fill="#143628" fill-opacity="0.9" stroke="#fbbf24" stroke-width="1.2" />
+                <text x="696" y="514" font-size="9.5" font-weight="700" fill="#fef3c7" text-anchor="middle">Placemaking</text>
+                <text x="696" y="525" font-size="9.5" font-weight="700" fill="#fbbf24" text-anchor="middle">Project Area 1</text>
+              </g>
+
+              <!-- Placemaking Area 2 -->
+              <g class="poi-node" data-poi="placemaking-2" onclick="selectPOI('placemaking-2')">
+                <rect x="708" y="410" width="88" height="28" rx="6" fill="#143628" fill-opacity="0.9" stroke="#fbbf24" stroke-width="1.2" />
+                <text x="752" y="422" font-size="9.5" font-weight="700" fill="#fef3c7" text-anchor="middle">Placemaking</text>
+                <text x="752" y="433" font-size="9.5" font-weight="700" fill="#fbbf24" text-anchor="middle">Project Area 2</text>
+              </g>
+
+              <!-- Placemaking Area 3 -->
+              <g class="poi-node" data-poi="placemaking-3" onclick="selectPOI('placemaking-3')">
+                <rect x="520" y="182" width="88" height="28" rx="6" fill="#143628" fill-opacity="0.9" stroke="#fbbf24" stroke-width="1.2" />
+                <text x="564" y="194" font-size="9.5" font-weight="700" fill="#fef3c7" text-anchor="middle">Placemaking</text>
+                <text x="564" y="205" font-size="9.5" font-weight="700" fill="#fbbf24" text-anchor="middle">Project Area 3</text>
+              </g>
+
+              <!-- Placemaking Area 4 -->
+              <g class="poi-node" data-poi="placemaking-4" onclick="selectPOI('placemaking-4')">
+                <rect x="975" y="216" width="88" height="28" rx="6" fill="#143628" fill-opacity="0.9" stroke="#fbbf24" stroke-width="1.2" />
+                <text x="1019" y="228" font-size="9.5" font-weight="700" fill="#fef3c7" text-anchor="middle">Placemaking</text>
+                <text x="1019" y="239" font-size="9.5" font-weight="700" fill="#fbbf24" text-anchor="middle">Project Area 4</text>
+              </g>
+
+              <!-- Placemaking Area 5 -->
+              <g class="poi-node" data-poi="placemaking-5" onclick="selectPOI('placemaking-5')">
+                <rect x="1075" y="315" width="88" height="28" rx="6" fill="#143628" fill-opacity="0.9" stroke="#fbbf24" stroke-width="1.2" />
+                <text x="1119" y="327" font-size="9.5" font-weight="700" fill="#fef3c7" text-anchor="middle">Placemaking</text>
+                <text x="1119" y="338" font-size="9.5" font-weight="700" fill="#fbbf24" text-anchor="middle">Project Area 5</text>
+              </g>
+            </g>
+
+            <!-- Layer: Botanical & Wildlife Points of Interest (All 22+ Landmarks) -->
+            <g id="layer-pulai-poi" class="map-layer">
+              <!-- 1. Pulai Trailhead -->
+              <g class="poi-node" data-poi="trailhead" onclick="selectPOI('trailhead')">
+                <circle cx="358" cy="692" r="9" fill="#991b1b" stroke="#ffffff" stroke-width="2" class="poi-core" />
+                <g filter="url(#softShadow)">
+                  <rect x="392" y="704" width="86" height="34" rx="6" fill="#881337" stroke="#fda4af" stroke-width="1.2" />
+                  <text x="435" y="719" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">Pulai</text>
+                  <text x="435" y="732" font-size="11" font-weight="700" fill="#fecdd3" text-anchor="middle">Trailhead</text>
+                </g>
+                <path d="M 366 696 L 392 714" stroke="#fda4af" stroke-width="1.5" />
+              </g>
+
+              <!-- 2. FTS Partner Base -->
+              <g class="poi-node" data-poi="fts-base" onclick="selectPOI('fts-base')">
+                <circle cx="348" cy="672" r="7" fill="#15803d" stroke="#ffffff" stroke-width="1.8" class="poi-core" />
+                <text x="348" y="658" font-size="11" font-weight="800" fill="#bbf7d0" text-anchor="middle">FTS</text>
+              </g>
+
+              <!-- 3. Rubber Lookout -->
+              <g class="poi-node" data-poi="rubber-lookout" onclick="selectPOI('rubber-lookout')">
+                <circle cx="478" cy="542" r="8" fill="#d97706" stroke="#ffffff" stroke-width="2" class="poi-core" />
+                <!-- Stylized Rubber Tree Crown -->
+                <circle cx="472" cy="524" r="6" fill="#1e3a29" />
+                <circle cx="484" cy="522" r="7" fill="#1e3a29" />
+                <text x="458" y="510" font-size="11" font-weight="700" fill="#1e3a29" text-anchor="end">Rubber</text>
+                <text x="458" y="522" font-size="11" font-weight="700" fill="#1e3a29" text-anchor="end">Lookout</text>
+              </g>
+
+              <!-- 4. Boysen -->
+              <g class="poi-node" data-poi="boysen" onclick="selectPOI('boysen')">
+                <circle cx="808" cy="482" r="7.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.8" class="poi-core" />
+                <text x="808" y="502" font-size="11" font-weight="700" fill="#ecfdf5" text-anchor="middle">Boysen</text>
+              </g>
+
+              <!-- 5. Bercium -->
+              <g class="poi-node" data-poi="bercium" onclick="selectPOI('bercium')">
+                <circle cx="526" cy="272" r="7.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.8" class="poi-core" />
+                <text x="526" y="292" font-size="11" font-weight="700" fill="#ecfdf5" text-anchor="middle">Bercium</text>
+              </g>
+
+              <!-- 6. Langur (Primate Canopy Zone) -->
+              <g class="poi-node" data-poi="langur" onclick="selectPOI('langur')">
+                <circle cx="536" cy="142" r="8" fill="#ea580c" stroke="#ffffff" stroke-width="2" class="poi-core" />
+                <text x="536" y="128" font-size="11.5" font-weight="700" fill="#ffedd5" text-anchor="middle">Langur</text>
+              </g>
+
+              <!-- 7. Pentatonia Tree Place -->
+              <g class="poi-node" data-poi="pentatonia" onclick="selectPOI('pentatonia')">
+                <circle cx="626" cy="306" r="8" fill="#15803d" stroke="#ffffff" stroke-width="2" class="poi-core" />
+                <text x="626" y="325" font-size="10.5" font-weight="700" fill="#dcfce7" text-anchor="middle">Pentatonia</text>
+                <text x="626" y="336" font-size="10.5" font-weight="700" fill="#dcfce7" text-anchor="middle">Tree Place</text>
+              </g>
+
+              <!-- 8. Centipemu Grove -->
+              <g class="poi-node" data-poi="centipemu-grove" onclick="selectPOI('centipemu-grove')">
+                <circle cx="718" cy="204" r="7.5" fill="#15803d" stroke="#ffffff" stroke-width="1.8" class="poi-core" />
+                <text x="718" y="222" font-size="10.5" font-weight="700" fill="#dcfce7" text-anchor="middle">Centipemu</text>
+                <text x="718" y="233" font-size="10.5" font-weight="700" fill="#dcfce7" text-anchor="middle">Grove</text>
+              </g>
+
+              <!-- 9. Centipemu Lishtat -->
+              <g class="poi-node" data-poi="centipemu-lishtat" onclick="selectPOI('centipemu-lishtat')">
+                <circle cx="826" cy="204" r="7.5" fill="#15803d" stroke="#ffffff" stroke-width="1.8" class="poi-core" />
+                <text x="826" y="222" font-size="10.5" font-weight="700" fill="#dcfce7" text-anchor="middle">Centipemu</text>
+                <text x="826" y="233" font-size="10.5" font-weight="700" fill="#dcfce7" text-anchor="middle">Lishtat</text>
+              </g>
+
+              <!-- 10. Eagle Perch (Late 2025 Apex Predator Sighting) -->
+              <g class="poi-node" data-poi="eagle-perch" onclick="selectPOI('eagle-perch')">
+                <circle cx="1018" cy="182" r="9" fill="#b45309" stroke="#fef3c7" stroke-width="2.2" class="poi-core" />
+                <circle cx="1018" cy="182" r="16" fill="none" stroke="#fbbf24" stroke-width="1.5" class="pulse-ring" />
+                <text x="1018" y="160" font-size="11" font-weight="800" fill="#fef3c7" text-anchor="middle">Eagle Perch</text>
+              </g>
+
+              <!-- 11. Putat (Riparian Tree Stand) -->
+              <g class="poi-node" data-poi="putat" onclick="selectPOI('putat')">
+                <circle cx="868" cy="316" r="8" fill="#15803d" stroke="#ffffff" stroke-width="2" class="poi-core" />
+                <text x="883" y="320" font-size="11" font-weight="700" fill="#dcfce7">Putat</text>
+              </g>
+
+              <!-- 12. Lalangi (Butterfly Clearing) -->
+              <g class="poi-node" data-poi="lalangi" onclick="selectPOI('lalangi')">
+                <circle cx="786" cy="366" r="7.5" fill="#65a30d" stroke="#ffffff" stroke-width="1.8" class="poi-core" />
+                <text x="786" y="384" font-size="11" font-weight="700" fill="#ecfccb" text-anchor="middle">Lalangi</text>
+              </g>
+
+              <!-- 13. Fernery -->
+              <g class="poi-node" data-poi="fernery" onclick="selectPOI('fernery')">
+                <circle cx="965" cy="396" r="7.5" fill="#0d9488" stroke="#ffffff" stroke-width="1.8" class="poi-core" />
+                <text x="980" y="400" font-size="11" font-weight="700" fill="#ccfbf1">Fernery</text>
+              </g>
+
+              <!-- 14. Oil Rumble Slope -->
+              <g class="poi-node" data-poi="oil-rumble" onclick="selectPOI('oil-rumble')">
+                <circle cx="966" cy="466" r="7.5" fill="#ca8a04" stroke="#ffffff" stroke-width="1.8" class="poi-core" />
+                <text x="980" y="462" font-size="10.5" font-weight="700" fill="#fef9c3">Oil</text>
+                <text x="980" y="473" font-size="10.5" font-weight="700" fill="#fef9c3">Rumble</text>
+                <text x="980" y="484" font-size="10.5" font-weight="700" fill="#fef9c3">Slope</text>
+              </g>
+
+              <!-- 15. Oil Palm (Succession Zone) -->
+              <g class="poi-node" data-poi="oil-palm" onclick="selectPOI('oil-palm')">
+                <circle cx="1115" cy="276" r="7.5" fill="#ca8a04" stroke="#ffffff" stroke-width="1.8" class="poi-core" />
+                <text x="1115" y="294" font-size="10.5" font-weight="700" fill="#fef9c3" text-anchor="middle">Oil Palm</text>
+              </g>
+            </g>
+
+            <!-- Layer: TRiP QR Code Badges (Zones A - E) -->
+            <g id="layer-pulai-qr-badges" class="map-layer">
+              <!-- TRiP Zone A QRCode -->
+              <g class="poi-node" data-poi="zone-a" onclick="selectPOI('zone-a')" filter="url(#softShadow)">
+                <rect x="278" y="542" width="112" height="44" rx="8" fill="#ffffff" stroke="#143628" stroke-width="1.8" />
+                <text x="334" y="558" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="12" fill="#143628" text-anchor="middle">TRiP</text>
+                <text x="334" y="572" font-size="11" font-weight="700" fill="#b91c1c" text-anchor="middle">Zone A QRCode</text>
+                <path d="M 390 564 Q 425 568, 445 602" fill="none" stroke="#143628" stroke-width="2" marker-end="url(#arrow)" />
+              </g>
+
+              <!-- TRiP Zone B QRCode -->
+              <g class="poi-node" data-poi="zone-b" onclick="selectPOI('zone-b')" filter="url(#softShadow)">
+                <rect x="502" y="416" width="112" height="44" rx="8" fill="#ffffff" stroke="#143628" stroke-width="1.8" />
+                <text x="558" y="432" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="12" fill="#143628" text-anchor="middle">TRiP</text>
+                <text x="558" y="446" font-size="11" font-weight="700" fill="#b91c1c" text-anchor="middle">Zone B QRCode</text>
+                <path d="M 614 438 Q 645 442, 665 468" fill="none" stroke="#143628" stroke-width="2" />
+              </g>
+
+              <!-- TRiP Zone C QRCode -->
+              <g class="poi-node" data-poi="zone-c" onclick="selectPOI('zone-c')" filter="url(#softShadow)">
+                <rect x="355" y="302" width="112" height="44" rx="8" fill="#ffffff" stroke="#143628" stroke-width="1.8" />
+                <text x="411" y="318" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="12" fill="#143628" text-anchor="middle">TRiP</text>
+                <text x="411" y="332" font-size="11" font-weight="700" fill="#b91c1c" text-anchor="middle">Zone C QRCode</text>
+                <path d="M 467 324 L 545 324" fill="none" stroke="#143628" stroke-width="2" />
+              </g>
+
+              <!-- TRiP Zone D QRCode -->
+              <g class="poi-node" data-poi="zone-d" onclick="selectPOI('zone-d')" filter="url(#softShadow)">
+                <rect x="945" y="68" width="112" height="44" rx="8" fill="#ffffff" stroke="#143628" stroke-width="1.8" />
+                <text x="1001" y="84" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="12" fill="#143628" text-anchor="middle">TRiP</text>
+                <text x="1001" y="98" font-size="11" font-weight="700" fill="#b91c1c" text-anchor="middle">Zone D QRCode</text>
+                <path d="M 985 112 L 962 178" fill="none" stroke="#143628" stroke-width="2" />
+              </g>
+
+              <!-- TRiP Zone E QRCode -->
+              <g class="poi-node" data-poi="zone-e" onclick="selectPOI('zone-e')" filter="url(#softShadow)">
+                <rect x="995" y="518" width="112" height="44" rx="8" fill="#ffffff" stroke="#143628" stroke-width="1.8" />
+                <text x="1051" y="534" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="12" fill="#143628" text-anchor="middle">TRiP</text>
+                <text x="1051" y="548" font-size="11" font-weight="700" fill="#b91c1c" text-anchor="middle">Zone E QRCode</text>
+                <path d="M 995 532 L 945 495" fill="none" stroke="#143628" stroke-width="2" />
+              </g>
+            </g>
+          </g>
+        </svg>
+
+        <!-- =================== MAP 2: BUKIT PERSEKUTUAN REGIONAL MAP (MNS 2017) =================== -->
+        <svg id="svg-regional" viewBox="0 0 1100 1350" class="w-full h-full select-none hidden" xmlns="http://www.w3.org/2000/svg">
+          <g id="regional-viewport-group">
+            <!-- Base Map Canvas -->
+            <rect x="-300" y="-300" width="1700" height="2000" fill="#fbfaf5" />
+
+            <!-- Surrounding Green Parkland (Taman Botani Perdana & Bukit Damansara) -->
+            <path d="M 620 0 L 1100 0 L 1100 920 L 820 740 L 650 520 L 540 250 Z" fill="#e4f2d8" />
+            <!-- Taman Botani Perdana Lake -->
+            <path d="M 885 0 L 965 250 L 1065 395 L 1030 435 L 920 275 L 845 0 Z" fill="#38bdf8" opacity="0.85" />
+
+            <!-- Layer: Urban Conservation Forest Land-Use Polygons -->
+            <g id="layer-reg-landuse" class="map-layer">
+              <!-- Urban Forest (Rich Soft Green) -->
+              <path d="M 155 55 L 285 15 L 445 275 L 525 245 L 665 445 L 825 575 L 1055 685 L 975 885 L 815 955 L 625 785 L 555 645 L 425 605 L 365 735 L 485 1035 L 535 1285 L 415 1295 L 335 1045 L 435 895 L 335 645 L 185 565 L 85 495 L 135 245 Z"
+                    fill="#bce3a8" />
+              <!-- Cleared Land (Light Yellow-Green) -->
+              <path d="M 225 145 L 315 175 L 345 275 L 255 295 Z" fill="#dcf2b0" />
+              <path d="M 625 585 L 735 615 L 715 705 L 615 675 Z" fill="#dcf2b0" />
+              <!-- Enclave of Period Housing (Soft Lavender-Pink) -->
+              <path d="M 385 625 L 465 615 L 565 845 L 525 955 L 665 1025 L 645 1185 L 495 1175 L 435 1255 L 325 1185 L 345 1035 L 465 985 Z"
+                    fill="#f8e8f2" />
+              <!-- Housing and Mature Vegetation (Warm Peach-Cream) -->
+              <path d="M 215 315 L 525 365 L 645 535 L 555 615 L 365 565 L 205 425 Z" fill="#f7ebd7" />
+              <path d="M 665 665 L 835 725 L 845 875 L 705 845 Z" fill="#f7ebd7" />
+              <!-- Commercial (Cool Light Gray) -->
+              <rect x="175" y="135" width="75" height="95" rx="8" fill="#e2e8f0" />
+            </g>
+
+            <!-- Layer: Streams & Drains (Blue) -->
+            <g id="layer-reg-streams" class="map-layer" fill="none" stroke="#0ea5e9" stroke-width="2.5">
+              <path d="M 295 295 Q 415 265, 535 335" />
+              <path d="M 385 575 Q 465 675, 575 845 Q 675 945, 795 1035" />
+              <path d="M 595 575 Q 725 605, 895 695" />
+            </g>
+
+            <!-- Layer: 50m & 25m Contours (Brown) -->
+            <g id="layer-reg-contours" class="map-layer" fill="none" stroke="#855834">
+              <!-- 50m thick contours -->
+              <path d="M 145 265 Q 255 225, 345 315 Q 455 375, 565 345" stroke-width="1.8" />
+              <path d="M 625 615 Q 735 585, 855 665 Q 925 745, 835 835" stroke-width="1.8" />
+              <path d="M 345 1055 Q 445 1015, 535 1085" stroke-width="1.8" />
+              <!-- 25m thin contours -->
+              <path d="M 185 115 Q 235 95, 255 155 Q 225 215, 175 185 Z" stroke-width="1.1" />
+              <path d="M 245 435 Q 375 415, 495 475" stroke-width="1.1" />
+              <path d="M 435 765 Q 505 745, 535 835 Q 485 885, 435 835 Z" stroke-width="1.1" />
+              <!-- Contour Labels -->
+              <g font-size="11" font-weight="600" fill="#6b4423">
+                <text x="195" y="108">100m</text>
+                <text x="115" y="255">75m</text>
+                <text x="315" y="555">75m</text>
+                <text x="485" y="785">75m</text>
+                <text x="515" y="325">50m</text>
+                <text x="655" y="635">50m</text>
+                <text x="355" y="1025">50m</text>
+              </g>
+            </g>
+
+            <!-- Layer: Expressways & Residential Roads -->
+            <g id="layer-reg-roads" class="map-layer" fill="none">
+              <!-- Expressway (Lebuhraya Mahameru / Sultan Iskandar) -->
+              <path d="M 525 0 Q 565 215, 675 385 Q 815 555, 1085 665" stroke="#fb7185" stroke-width="14" />
+              <path d="M 542 0 Q 582 215, 692 385 Q 832 555, 1100 665" stroke="#fda4af" stroke-width="8" />
+
+              <!-- Residential Roads (Coral/Salmon Lines) -->
+              <g stroke="#e07a5f" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M 225 365 Q 245 255, 325 215 Q 435 235, 545 365" />
+                <path d="M 245 365 Q 415 315, 565 395 Q 645 465, 615 565" />
+                <path d="M 335 455 L 485 475" />
+                <path d="M 415 625 Q 525 575, 605 645 L 625 715" />
+                <path d="M 445 645 L 555 865 L 645 965 L 795 1075" />
+                <path d="M 625 655 Q 765 615, 965 705" />
+                <path d="M 735 675 Q 715 795, 795 885" />
+                <path d="M 405 655 L 445 875 L 525 1015 L 495 1235" />
+                <path d="M 345 1045 L 525 995 L 625 965" />
+              </g>
+            </g>
+
+            <!-- Bukit Persekutuan Forest Boundary (Red Dash-Dot Perimeter) -->
+            <path d="M 155 55 L 285 15 L 445 275 L 525 245 L 665 445 L 825 575 L 1055 685 L 975 885 L 815 955 L 625 785 L 555 645 L 425 605 L 365 735 L 485 1035 L 535 1285 L 415 1295 L 335 1045 L 435 895 L 335 645 L 185 565 L 85 495 L 135 245 Z"
+                  fill="none" stroke="#991b1b" stroke-width="3.5" stroke-dasharray="14 5 3 5" />
+
+            <!-- Layer: All 4 Urban Forest Trails (Purple) -->
+            <g id="layer-reg-trails" class="map-layer">
+              <!-- 1. Jungle Fowl Trail (600 metres) -->
+              <g class="poi-node" data-poi="reg-jungle-fowl" onclick="selectPOI('reg-jungle-fowl')">
+                <path d="M 178 355 Q 192 415, 165 445 Q 105 465, 118 515 Q 165 545, 245 535 Q 295 545, 335 565"
+                      fill="none" stroke="#9333ea" stroke-width="6" stroke-linecap="round" />
+                <text x="185" y="495" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="15" fill="#7e22ce" text-anchor="middle">Jungle Fowl Trail</text>
+                <text x="185" y="512" font-size="12" font-style="italic" font-weight="600" fill="#9333ea" text-anchor="middle">600 metres</text>
+              </g>
+
+              <!-- 2. Pulau Trail (480m / 1,480m) + Pulsing Hotspot to Switch to Detailed Footprint -->
+              <g class="poi-node" data-poi="reg-pulau" onclick="selectPOI('reg-pulau')">
+                <path d="M 335 565 Q 375 565, 395 595 Q 405 635, 375 655 Q 345 625, 335 585 Z"
+                      fill="#9333ea" fill-opacity="0.2" stroke="#9333ea" stroke-width="6" stroke-linejoin="round" />
+                <circle cx="372" cy="610" r="26" fill="none" stroke="#d9822b" stroke-width="3" class="pulse-ring" />
+                <text x="275" y="592" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="15" fill="#7e22ce" text-anchor="middle">Pulau Trail</text>
+                <text x="275" y="609" font-size="12" font-style="italic" font-weight="600" fill="#9333ea" text-anchor="middle">480m / 1,480m</text>
+
+                <!-- Interactive Callout Pill to Zoom into CaSeH Footprint -->
+                <g onclick="event.stopPropagation(); switchMapView('pulai');" filter="url(#softShadow)" class="cursor-pointer">
+                  <rect x="145" y="622" width="195" height="36" rx="18" fill="#143628" stroke="#fbbf24" stroke-width="2" />
+                  <text x="242" y="644" font-size="11.5" font-weight="700" fill="#fbbf24" text-anchor="middle">Zoom into Pulai Trail Footprint →</text>
+                </g>
+              </g>
+
+              <!-- 3. Cempedak Trail (600 metres) -->
+              <g class="poi-node" data-poi="reg-cempedak" onclick="selectPOI('reg-cempedak')">
+                <path d="M 505 665 Q 525 725, 565 745 Q 585 795, 615 835 Q 585 855, 555 835 Q 545 775, 515 725"
+                      fill="none" stroke="#9333ea" stroke-width="6" stroke-linecap="round" />
+                <text x="485" y="812" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="15" fill="#7e22ce" text-anchor="middle">Cempedak Trail</text>
+                <text x="485" y="829" font-size="12" font-style="italic" font-weight="600" fill="#9333ea" text-anchor="middle">600 metres</text>
+              </g>
+
+              <!-- 4. Heritage Trails * (370 metres: Heritage Trail 215m + Thunbergia Trail 155m) -->
+              <g class="poi-node" data-poi="reg-heritage" onclick="selectPOI('reg-heritage')">
+                <path d="M 655 605 Q 695 575, 725 595 Q 705 635, 665 625 Z"
+                      fill="none" stroke="#9333ea" stroke-width="5.5" stroke-linejoin="round" />
+                <path d="M 685 595 L 745 555" fill="none" stroke="#9333ea" stroke-width="5" stroke-linecap="round" />
+                <text x="635" y="562" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="15" fill="#7e22ce" text-anchor="middle">Heritage Trails *</text>
+                <text x="635" y="579" font-size="12" font-style="italic" font-weight="600" fill="#9333ea" text-anchor="middle">370 metres</text>
+              </g>
+            </g>
+
+            <!-- Layer: Regional Landmarks & Institutions -->
+            <g id="layer-reg-landmarks" class="map-layer" font-family="Inter, sans-serif">
+              <text x="395" y="55" font-weight="800" font-size="15" fill="#1e293b" text-anchor="middle">BUKIT</text>
+              <text x="395" y="73" font-weight="800" font-size="15" fill="#1e293b" text-anchor="middle">DAMANSARA</text>
+
+              <text x="865" y="295" font-weight="800" font-size="16" fill="#991b1b" text-anchor="middle">TAMAN BOTANI</text>
+              <text x="865" y="315" font-weight="800" font-size="16" fill="#991b1b" text-anchor="middle">PERDANA</text>
+
+              <text x="135" y="675" font-weight="800" font-size="16" fill="#1e293b" text-anchor="middle">BANGSAR</text>
+              <text x="135" y="695" font-weight="800" font-size="16" fill="#1e293b" text-anchor="middle">PARK</text>
+
+              <text x="445" y="545" font-weight="800" font-size="18" fill="#991b1b" text-anchor="middle">BUKIT</text>
+              <text x="445" y="566" font-weight="800" font-size="18" fill="#991b1b" text-anchor="middle">PERSEKUTUAN</text>
+
+              <!-- Landmarks with Square Markers -->
+              <g fill="#1e293b" font-size="12" font-weight="600" text-anchor="middle">
+                <rect x="242" y="218" width="7" height="7" />
+                <text x="245" y="182">Galeria</text>
+                <text x="245" y="196">Sri</text>
+                <text x="245" y="210">Perdana</text>
+
+                <rect x="468" y="468" width="7" height="7" />
+                <text x="485" y="488">Istana</text>
+                <text x="485" y="502">Kedah</text>
+
+                <rect x="702" y="742" width="7" height="7" />
+                <text x="672" y="752">Istana</text>
+                <text x="672" y="766">Negeri</text>
+                <text x="672" y="780">Sembilan</text>
+
+                <rect x="778" y="882" width="7" height="7" />
+                <text x="752" y="885">Istana</text>
+                <text x="752" y="899">Perak</text>
+
+                <rect x="782" y="672" width="7" height="7" />
+                <text x="758" y="660">Asrama</text>
+                <text x="758" y="674">Darul</text>
+                <text x="758" y="688">Falah</text>
+
+                <text x="772" y="555" font-weight="800" font-style="italic" font-size="16" fill="#7e22ce">MNS</text>
+              </g>
+
+              <!-- Road Names -->
+              <g font-size="11" font-weight="600" fill="#334155">
+                <text x="255" y="315" transform="rotate(-62 255 315)">Jalan Terengganu</text>
+                <text x="385" y="388" transform="rotate(-14 385 388)">Jalan Selangor</text>
+                <text x="535" y="305" transform="rotate(42 535 305)">Jalan Damansara</text>
+                <text x="645" y="432" transform="rotate(32 645 432)">Jalan Kelantan</text>
+                <text x="485" y="695" transform="rotate(64 485 695)" font-weight="700">Jalan Johor</text>
+                <text x="865" y="668" transform="rotate(20 865 668)">Jalan Persekutuan</text>
+                <text x="665" y="855" transform="rotate(48 665 855)">Jalan Selangor</text>
+              </g>
+
+              <!-- Heritage Trails Breakdown Box -->
+              <g transform="translate(835, 975)">
+                <rect x="0" y="0" width="235" height="68" rx="8" fill="#ffffff" stroke="#1e293b" stroke-width="1.2" />
+                <text x="12" y="21" font-weight="800" font-size="13" fill="#7e22ce">* Heritage Trails</text>
+                <text x="12" y="40" font-style="italic" font-size="11.5" fill="#7e22ce">Heritage Trail - 215 metres</text>
+                <text x="12" y="56" font-style="italic" font-size="11.5" fill="#7e22ce">Thunbergia Trail - 155 metres</text>
+              </g>
+            </g>
+          </g>
+        </svg>
+      </div>
+
+      <!-- ==================== BOTTOM-LEFT COLLAPSIBLE LEGEND CARD ==================== -->
+      <div class="absolute bottom-3 left-3 z-20 max-w-[285px] sm:max-w-[315px] bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-parchment-300 overflow-hidden transition-all">
+        <div class="px-3.5 py-2.5 bg-forest-900 text-white flex items-center justify-between cursor-pointer" onclick="toggleLegend()">
+          <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+            </svg>
+            <span class="font-display font-bold text-xs uppercase tracking-wider">Map Layers &amp; Legend</span>
+          </div>
+          <button id="legend-toggle-icon" class="text-forest-100 hover:text-white text-xs font-mono px-1.5 py-0.5 rounded bg-forest-800">
+            Hide
+          </button>
+        </div>
+
+        <div id="legend-body" class="p-3 max-h-[260px] overflow-y-auto text-xs space-y-2">
+          <!-- Pulai Trail Legend Checkboxes -->
+          <div id="legend-pulai-items" class="space-y-2">
+            <label class="flex items-center justify-between gap-2 cursor-pointer hover:bg-parchment-100 p-1 rounded-lg">
+              <span class="flex items-center gap-2">
+                <span class="inline-flex flex-col gap-0.5 w-5">
+                  <span class="h-1 w-full rounded bg-amber-400"></span>
+                  <span class="h-1 w-full rounded bg-lime-400"></span>
+                  <span class="h-1 w-full rounded border-t-2 border-dashed border-orange-500"></span>
+                </span>
+                <span class="font-medium text-forest-900">Pulai Loops 1, 2 &amp; 3</span>
+              </span>
+              <input type="checkbox" checked onchange="toggleMapLayer('layer-pulai-trails', this.checked)" class="accent-forest-700 w-4 h-4 rounded" />
+            </label>
+
+            <label class="flex items-center justify-between gap-2 cursor-pointer hover:bg-parchment-100 p-1 rounded-lg">
+              <span class="flex items-center gap-2">
+                <span class="w-5 h-4 rounded border border-forest-900 bg-amber-100 flex items-center justify-center text-[8px] font-bold text-red-700">QR</span>
+                <span class="font-medium text-forest-900">TRiP QR Zones (A–E)</span>
+              </span>
+              <input type="checkbox" checked onchange="toggleTRiPLayers(this.checked)" class="accent-forest-700 w-4 h-4 rounded" />
+            </label>
+
+            <label class="flex items-center justify-between gap-2 cursor-pointer hover:bg-parchment-100 p-1 rounded-lg">
+              <span class="flex items-center gap-2">
+                <span class="w-5 h-3.5 rounded bg-forest-900 border border-amber-400"></span>
+                <span class="font-medium text-forest-900">Placemaking Areas (1–5)</span>
+              </span>
+              <input type="checkbox" checked onchange="toggleMapLayer('layer-pulai-placemaking', this.checked)" class="accent-forest-700 w-4 h-4 rounded" />
+            </label>
+
+            <label class="flex items-center justify-between gap-2 cursor-pointer hover:bg-parchment-100 p-1 rounded-lg">
+              <span class="flex items-center gap-2">
+                <span class="w-5 h-3.5 rounded-full bg-sky-500 border border-sky-200"></span>
+                <span class="font-medium text-forest-900">AyeR Ponds &amp; Frog Pond</span>
+              </span>
+              <input type="checkbox" checked onchange="toggleMapLayer('layer-pulai-water', this.checked)" class="accent-forest-700 w-4 h-4 rounded" />
+            </label>
+
+            <label class="flex items-center justify-between gap-2 cursor-pointer hover:bg-parchment-100 p-1 rounded-lg">
+              <span class="flex items-center gap-2">
+                <span class="w-5 h-3.5 rounded-full bg-emerald-600 border border-white shadow-sm"></span>
+                <span class="font-medium text-forest-900">Botanical &amp; Wildlife POIs</span>
+              </span>
+              <input type="checkbox" checked onchange="toggleMapLayer('layer-pulai-poi', this.checked)" class="accent-forest-700 w-4 h-4 rounded" />
+            </label>
+
+            <label class="flex items-center justify-between gap-2 cursor-pointer hover:bg-parchment-100 p-1 rounded-lg">
+              <span class="flex items-center gap-2">
+                <span class="w-5 h-3 rounded bg-[#d6cfc0] border border-stone-400"></span>
+                <span class="font-medium text-forest-900">Surrounding Roads &amp; Landmarks</span>
+              </span>
+              <input type="checkbox" checked onchange="toggleMapLayer('layer-pulai-roads', this.checked)" class="accent-forest-700 w-4 h-4 rounded" />
+            </label>
+          </div>
+
+          <!-- Regional Map Legend Checkboxes (Hidden initially) -->
+          <div id="legend-regional-items" class="space-y-2 hidden">
+            <label class="flex items-center justify-between gap-2 cursor-pointer hover:bg-parchment-100 p-1 rounded-lg">
+              <span class="flex items-center gap-2">
+                <span class="w-5 h-1.5 rounded bg-purple-600"></span>
+                <span class="font-medium text-forest-900">Urban Forest Trails (4)</span>
+              </span>
+              <input type="checkbox" checked onchange="toggleMapLayer('layer-reg-trails', this.checked)" class="accent-forest-700 w-4 h-4 rounded" />
+            </label>
+
+            <label class="flex items-center justify-between gap-2 cursor-pointer hover:bg-parchment-100 p-1 rounded-lg">
+              <span class="flex items-center gap-2">
+                <span class="w-5 h-1 rounded bg-sky-500"></span>
+                <span class="font-medium text-forest-900">Streams &amp; Drains</span>
+              </span>
+              <input type="checkbox" checked onchange="toggleMapLayer('layer-reg-streams', this.checked)" class="accent-forest-700 w-4 h-4 rounded" />
+            </label>
+
+            <label class="flex items-center justify-between gap-2 cursor-pointer hover:bg-parchment-100 p-1 rounded-lg">
+              <span class="flex items-center gap-2">
+                <span class="w-5 h-1 rounded bg-[#855834]"></span>
+                <span class="font-medium text-forest-900">50m &amp; 25m Contours</span>
+              </span>
+              <input type="checkbox" checked onchange="toggleMapLayer('layer-reg-contours', this.checked)" class="accent-forest-700 w-4 h-4 rounded" />
+            </label>
+
+            <label class="flex items-center justify-between gap-2 cursor-pointer hover:bg-parchment-100 p-1 rounded-lg">
+              <span class="flex items-center gap-2">
+                <span class="w-5 h-3.5 rounded bg-[#bce3a8] border border-emerald-600/40"></span>
+                <span class="font-medium text-forest-900">Conservation Land-Use</span>
+              </span>
+              <input type="checkbox" checked onchange="toggleMapLayer('layer-reg-landuse', this.checked)" class="accent-forest-700 w-4 h-4 rounded" />
+            </label>
+
+            <label class="flex items-center justify-between gap-2 cursor-pointer hover:bg-parchment-100 p-1 rounded-lg">
+              <span class="flex items-center gap-2">
+                <span class="w-5 h-1.5 rounded bg-[#e07a5f]"></span>
+                <span class="font-medium text-forest-900">Expressways &amp; Roads</span>
+              </span>
+              <input type="checkbox" checked onchange="toggleMapLayer('layer-reg-roads', this.checked)" class="accent-forest-700 w-4 h-4 rounded" />
+            </label>
+
+            <!-- Color Key for MNS Land-Use -->
+            <div class="pt-1.5 border-t border-parchment-200 grid grid-cols-2 gap-1 text-[10px] text-stone-600">
+              <div class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#bce3a8]"></span>Urban forest</div>
+              <div class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#dcf2b0]"></span>Cleared land</div>
+              <div class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#f8e8f2]"></span>Period housing</div>
+              <div class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#f7ebd7]"></span>Housing &amp; veg.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== BOTTOM-RIGHT SCALE BAR, NORTH ARROW & ZOOM CONTROLS ==================== -->
+      <div class="absolute bottom-3 right-3 z-20 flex flex-col items-end gap-2">
+        <!-- Zoom Buttons -->
+        <div class="flex flex-col bg-white/95 backdrop-blur-md rounded-xl shadow-lg border border-parchment-300 overflow-hidden">
+          <button onclick="zoomBy(1.3)" title="Zoom In" class="p-2.5 hover:bg-parchment-100 active:bg-parchment-200 text-forest-900 border-b border-parchment-200 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 6v12m6-6H6" /></svg>
+          </button>
+          <button onclick="zoomBy(0.76)" title="Zoom Out" class="p-2.5 hover:bg-parchment-100 active:bg-parchment-200 text-forest-900 border-b border-parchment-200 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M18 12H6" /></svg>
+          </button>
+          <button onclick="resetCamera()" title="Reset Whole Map" class="p-2.5 hover:bg-parchment-100 active:bg-parchment-200 text-forest-900 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" /></svg>
+          </button>
+        </div>
+
+        <!-- North Arrow + Dynamic Scale Bar Card -->
+        <div class="bg-white/95 backdrop-blur-md px-3 py-2 rounded-xl shadow-lg border border-parchment-300 flex items-center gap-3">
+          <!-- North Arrow -->
+          <div class="flex flex-col items-center">
+            <span class="font-display font-extrabold text-[11px] text-forest-900 leading-none">N</span>
+            <svg class="w-4 h-5 text-forest-900 mt-0.5" viewBox="0 0 20 24" fill="currentColor">
+              <path d="M10 1L17 21L10 16L3 21L10 1Z" />
+            </svg>
+          </div>
+          <div class="h-7 w-px bg-parchment-300"></div>
+          <!-- Dynamic Scale Bar -->
+          <div class="flex flex-col">
+            <div class="flex justify-between text-[10px] font-mono text-stone-600 mb-0.5">
+              <span>0</span>
+              <span id="scale-mid-label">50m</span>
+              <span id="scale-max-label">100m</span>
+            </div>
+            <div class="w-24 sm:w-28 h-2 flex border border-forest-900 rounded-xs overflow-hidden">
+              <div class="w-1/2 h-full bg-forest-900"></div>
+              <div class="w-1/2 h-full bg-white"></div>
+            </div>
+            <span id="scale-meta-label" class="text-[9.5px] font-mono text-stone-500 mt-0.5">13 Acres • 1.2 km Loop</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT-HAND: INSPECTOR & CONSERVATION JOURNEY PANEL (~32% on desktop) -->
+    <aside class="w-full lg:w-[32%] lg:h-[calc(100vh-66px)] bg-parchment-50 flex flex-col overflow-hidden">
+      <!-- 3-Tab Navigation Header -->
+      <div class="grid grid-cols-3 bg-white border-b border-parchment-300 p-1.5 gap-1 shrink-0">
+        <button id="tab-btn-inspector" onclick="switchSideTab('inspector')"
+          class="py-2 px-2 rounded-xl text-xs font-bold transition-all bg-forest-900 text-white shadow-sm flex items-center justify-center gap-1">
+          <span>Inspector &amp; QR</span>
+        </button>
+        <button id="tab-btn-journey" onclick="switchSideTab('journey')"
+          class="py-2 px-2 rounded-xl text-xs font-bold transition-all text-forest-800 hover:bg-parchment-100 flex items-center justify-center gap-1">
+          <span>7-Stop Journey</span>
+        </button>
+        <button id="tab-btn-impact" onclick="switchSideTab('impact')"
+          class="py-2 px-2 rounded-xl text-xs font-bold transition-all text-forest-800 hover:bg-parchment-100 flex items-center justify-center gap-1">
+          <span>Impact &amp; 2027</span>
+        </button>
+      </div>
+
+      <!-- TAB 1: INSPECTOR & SMART TRAIL QR PREVIEW -->
+      <div id="side-tab-inspector" class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+        <!-- Quick POI Selector Dropdown for Easy Discovery -->
+        <div class="bg-white p-3 rounded-xl border border-parchment-300 shadow-xs">
+          <label for="poi-quick-select" class="block text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1">
+            Explore Zone, Loop, or Landmark (26 Sites)
+          </label>
+          <select id="poi-quick-select" onchange="selectPOI(this.value)"
+            class="w-full text-xs sm:text-sm font-semibold text-forest-900 bg-parchment-50 border border-parchment-300 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-forest-600">
+            <!-- Populated via JS -->
+          </select>
+        </div>
+
+        <!-- Dynamic Inspector Content Card -->
+        <div id="inspector-card-container" class="space-y-4">
+          <!-- Populated dynamically when user clicks any POI/Zone -->
+        </div>
+      </div>
+
+      <!-- TAB 2: 7-STOP GUIDED JOURNEY STEPPER -->
+      <div id="side-tab-journey" class="hidden flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+        <!-- Tour Header & Controls -->
+        <div class="bg-forest-900 text-white p-4 rounded-2xl shadow-md">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-mono uppercase tracking-wider text-amber-400">Interactive Field Walk</span>
+            <span id="journey-step-counter" class="text-xs font-mono bg-forest-800 px-2 py-0.5 rounded-full">Stop 1 of 7</span>
+          </div>
+          <h2 class="font-display font-bold text-base sm:text-lg">1.2 km Pulai Trail Conservation Journey</h2>
+          <p class="text-xs text-forest-100 mt-1">
+            Follow the sequential restoration route from the Jalan Hospital Trailhead through regenerating rubber estate, highland eagle perches, and the AyeR wildlife ponds.
+          </p>
+
+          <!-- Stepper Buttons -->
+          <div class="grid grid-cols-3 gap-2 mt-3.5">
+            <button onclick="prevJourneyStop()" class="py-2 px-2.5 rounded-xl bg-forest-800 hover:bg-forest-700 text-xs font-semibold transition flex items-center justify-center gap-1">
+              ← Previous
+            </button>
+            <button id="btn-autoplay-tour" onclick="toggleAutoPlayTour()" class="py-2 px-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition flex items-center justify-center gap-1 shadow">
+              ▶ Auto-Play
+            </button>
+            <button onclick="nextJourneyStop()" class="py-2 px-2.5 rounded-xl bg-forest-800 hover:bg-forest-700 text-xs font-semibold transition flex items-center justify-center gap-1">
+              Next Stop →
+            </button>
+          </div>
+        </div>
+
+        <!-- Active Stop Detail Card -->
+        <div id="journey-active-detail" class="bg-white p-4 rounded-2xl border border-parchment-300 shadow-xs space-y-3">
+          <!-- Populated via JS -->
+        </div>
+
+        <!-- All 7 Stops Checklist -->
+        <div class="space-y-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-stone-500 px-1">All 7 Trail Checkpoints</h3>
+          <div id="journey-stops-list" class="space-y-1.5">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: CASEH IMPACT, TIMELINE & 2027 FUTURE PROJECTS -->
+      <div id="side-tab-impact" class="hidden flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+        <!-- Hero Partner Banner -->
+        <div class="bg-gradient-to-br from-forest-900 to-forest-800 text-white p-4 rounded-2xl shadow-md">
+          <span class="inline-block px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[10px] font-mono uppercase">
+            SULAM Inspire USM 2026
+          </span>
+          <h2 class="font-display font-bold text-base sm:text-lg mt-1.5 leading-snug">
+            CaSeH Environment × Free Tree Society × FRIM × RUGS
+          </h2>
+          <p class="text-xs text-forest-100 mt-1.5 leading-relaxed">
+            Led by the Faculty of Health and Life Sciences (FHLS), Management and Science University (MSU), transforming a former rubber estate in Bukit Persekutuan into a living smart forest classroom.
+          </p>
+        </div>
+
+        <!-- Key Conservation Metrics Grid -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="bg-white p-3 rounded-xl border border-parchment-300">
+            <div class="font-display font-extrabold text-xl text-forest-900">819</div>
+            <div class="text-[11px] font-semibold text-stone-600">Tagged Trees (≥40cm)</div>
+            <div class="text-[10px] text-stone-400 mt-0.5">Across 5 TRiP Zones (2022)</div>
+          </div>
+          <div class="bg-white p-3 rounded-xl border border-parchment-300">
+            <div class="font-display font-extrabold text-xl text-river-600">2 Ponds</div>
+            <div class="text-[11px] font-semibold text-stone-600">AyeR Aquatic Habitats</div>
+            <div class="text-[10px] text-stone-400 mt-0.5">Frogs, tadpoles &amp; dragonflies</div>
+          </div>
+          <div class="bg-white p-3 rounded-xl border border-parchment-300">
+            <div class="font-display font-extrabold text-xl text-amber-600">1.2 km</div>
+            <div class="text-[11px] font-semibold text-stone-600">13-Acre Urban Forest</div>
+            <div class="text-[10px] text-stone-400 mt-0.5">85+ volunteers, 34 sessions</div>
+          </div>
+          <div class="bg-white p-3 rounded-xl border border-parchment-300">
+            <div class="font-display font-extrabold text-xl text-emerald-700">Late 2025</div>
+            <div class="text-[11px] font-semibold text-stone-600">Eagles Sighted</div>
+            <div class="text-[10px] text-stone-400 mt-0.5">Apex predator food-chain proof</div>
+          </div>
+        </div>
+
+        <!-- Core Programmes (FRIP, TRiP, AyeR) -->
+        <div class="bg-white p-4 rounded-2xl border border-parchment-300 space-y-2.5">
+          <h3 class="font-display font-bold text-sm text-forest-900">Three Pillars of Restoration</h3>
+          <div class="p-2.5 rounded-xl bg-parchment-100 border border-parchment-200">
+            <div class="text-xs font-bold text-forest-900">1. FRIP — Forest Restoration &amp; Conservation</div>
+            <p class="text-[11px] text-stone-600 mt-0.5">Monthly footpath building (wood, stone, sand), leaf clearing, waste removal, and erosion control.</p>
+          </div>
+          <div class="p-2.5 rounded-xl bg-parchment-100 border border-parchment-200">
+            <div class="text-xs font-bold text-forest-900">2. TRiP — Tree Restoration &amp; Smart QR Trail</div>
+            <p class="text-[11px] text-stone-600 mt-0.5">Nursery propagation at FTS Bangsar &amp; Taman Tugu plus FTS-verified QR codes linking tagged trees to scientific profiles.</p>
+          </div>
+          <div class="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
+            <div class="text-xs font-bold text-sky-900">3. AyeR — Aquatic Ecosystem Revitalisation</div>
+            <p class="text-[11px] text-sky-800 mt-0.5">Adaptive engineering: after 2 early ponds failed from mud overflow, 2 cliff-runoff ponds succeeded in early 2025 at near-zero cost.</p>
+          </div>
+        </div>
+
+        <!-- UN SDG Alignment Badges -->
+        <div class="bg-white p-4 rounded-2xl border border-parchment-300">
+          <h3 class="font-display font-bold text-sm text-forest-900 mb-2">UN Sustainable Development Goals</h3>
+          <div class="flex flex-wrap gap-1.5 text-[11px] font-bold">
+            <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 border border-emerald-300">SDG 3: Good Health</span>
+            <span class="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-900 border border-sky-300">SDG 6: Clean Water</span>
+            <span class="px-2.5 py-1 rounded-lg bg-green-100 text-green-900 border border-green-300">SDG 13: Climate Action</span>
+            <span class="px-2.5 py-1 rounded-lg bg-lime-100 text-lime-900 border border-lime-300">SDG 15: Life on Land</span>
+            <span class="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-900 border border-indigo-300">SDG 17: Partnerships</span>
+          </div>
+        </div>
+
+        <!-- 2027 Future Projects -->
+        <div class="bg-amber-50/90 p-4 rounded-2xl border border-amber-300 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-sm text-amber-950">2027 Horizon Projects</h3>
+            <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-950">Next Phase</span>
+          </div>
+          <div class="text-xs text-amber-950 space-y-2">
+            <div>
+              <span class="font-bold">10.1 Rainwater Harvesting Units:</span> Covered gutters, first-flush diverters &amp; screened storage tanks at FTS nurseries and cliff catchments to stabilize AyeR pond levels in dry spells.
+            </div>
+            <div>
+              <span class="font-bold">10.2 Trail Mosquito Population Study:</span> 12-month FHLS larval dipping &amp; ovitrap study evaluating natural biological control by AyeR dragonflies, tadpoles, and frogs.
+            </div>
+          </div>
+        </div>
+
+        <!-- Chronology 2016-2026 -->
+        <div class="bg-white p-4 rounded-2xl border border-parchment-300">
+          <h3 class="font-display font-bold text-sm text-forest-900 mb-2.5">CaSeH Chronology (2016–2026)</h3>
+          <ol class="relative border-l-2 border-forest-600 ml-2 space-y-3 text-xs">
+            <li class="ml-4">
+              <div class="font-mono text-[10px] text-amber-600 font-bold">2016 – 2017</div>
+              <div class="font-bold text-forest-900">CaSeH Founded &amp; GCE Launch</div>
+              <div class="text-stone-600">100 <em>Bucida buceras</em> trees planted with Prolintas GCE.</div>
+            </li>
+            <li class="ml-4">
+              <div class="font-mono text-[10px] text-amber-600 font-bold">22 Apr 2019</div>
+              <div class="font-bold text-forest-900">Partnership with Free Tree Society (FTS)</div>
+              <div class="text-stone-600">Earth Day plant donation initiates ongoing collaboration.</div>
+            </li>
+            <li class="ml-4">
+              <div class="font-mono text-[10px] text-amber-600 font-bold">2021 – 23 Oct 2022</div>
+              <div class="font-bold text-forest-900">819 Trees Tagged at Pulai Trail</div>
+              <div class="text-stone-600">34 sessions with FTS &amp; FRIM across 5 zones (85+ volunteers).</div>
+            </li>
+            <li class="ml-4">
+              <div class="font-mono text-[10px] text-amber-600 font-bold">Early 2025</div>
+              <div class="font-bold text-forest-900">AyeR Ponds 2 &amp; 3 + Smart QR Trail</div>
+              <div class="text-stone-600">Relocated cliff-fed ponds thrive; FTS-verified QR codes deployed.</div>
+            </li>
+            <li class="ml-4">
+              <div class="font-mono text-[10px] text-amber-600 font-bold">Late 2025 – 2026</div>
+              <div class="font-bold text-forest-900">Eagles Return &amp; Shared Stewardship</div>
+              <div class="text-stone-600">Apex predators sighted; monthly maintenance with FTS &amp; residents.</div>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- ==================== JAVASCRIPT: GIS CAMERA, DATA & INTERACTIVITY ==================== -->
+  <script>
+    // -------------------------------------------------------------------------
+    // 1. RICH CONSERVATION & ECOLOGICAL DATABASE (ALL 26 POINTS & ZONES)
+    // -------------------------------------------------------------------------
+    const POI_DATA = {
+      // --- 5 TRiP QR CODE ZONES ---
+      'zone-a': {
+        id: 'zone-a',
+        map: 'pulai',
+        category: 'TRiP Smart QR Zone',
+        badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
+        title: 'TRiP Zone A: Trailhead & FTS Gateway',
+        subtitle: 'Southwest Entry Corridor • Off Jalan Hospital',
+        x: 390, y: 640, zoom: 2.15,
+        summary: 'The primary southern gateway into Pulai Trail Urban Forest. Connects the Free Tree Society (FTS) staging area, the entrance wetland pond, and the historic Rubber Lookout slope.',
+        ecology: 'Transitional edge habitat where shade-tolerant understory ferns meet pioneer rubber trees (Hevea brasiliensis) and planted native saplings.',
+        actions: ['TRiP Tree Tagging & QR Signposting', 'FRIP Path Stabilization & Clean-ups', 'Visitor Orientation & Citizen Science'],
+        qrSample: {
+          tagId: 'PT-ZA-014',
+          scientificName: 'Hevea brasiliensis',
+          commonName: 'Para Rubber Tree (Pokok Getah)',
+          girth: '118 cm',
+          ecologicalRole: 'Living historical remnant of Bukit Persekutuan’s colonial rubber estate era; provides high canopy shade and structural support for epiphytic ferns (Pyrrosia piloselloides).',
+          verifiedBy: 'Verified by Free Tree Society (FTS) & FRIM'
+        }
+      },
+      'zone-b': {
+        id: 'zone-b',
+        map: 'pulai',
+        category: 'TRiP Smart QR Zone',
+        badgeColor: 'bg-sky-100 text-sky-900 border-sky-300',
+        title: 'TRiP Zone B: South Loop & Boysen',
+        subtitle: 'Southern Woodland & Placemaking Sector',
+        x: 690, y: 495, zoom: 2.15,
+        summary: 'Covers the southern junction linking the entry spine to Pulai Loop 1, Placemaking Project Areas 1 & 2, and the Boysen woodland station.',
+        ecology: 'Dense secondary forest regeneration with multi-tiered native shrubs, leaf-litter microhabitats for skinks and ground beetles, and shaded footpath corridors.',
+        actions: ['Placemaking Areas 1 & 2 Enrichment', 'Hand-built Wood, Stone & Sand Footpaths', 'QR Botanical Interpretation'],
+        qrSample: {
+          tagId: 'PT-ZB-192',
+          scientificName: 'Dillenia suffruticosa',
+          commonName: 'Simpoh Air',
+          girth: '52 cm',
+          ecologicalRole: 'Fast-growing native pioneer shrub whose large leaves provide shelter for tree frogs and whose yellow flowers attract carpenter bees and sunbirds.',
+          verifiedBy: 'Verified by Free Tree Society (FTS) & FRIM'
+        }
+      },
+      'zone-c': {
+        id: 'zone-c',
+        map: 'pulai',
+        category: 'TRiP Smart QR Zone',
+        badgeColor: 'bg-purple-100 text-purple-900 border-purple-300',
+        title: 'TRiP Zone C: West Ridge & Langur',
+        subtitle: 'Western Slope Facing Bangsar',
+        x: 530, y: 270, zoom: 2.0,
+        summary: 'Encompasses the western hillside segment spanning Bercium, Placemaking Project Area 3, Pentatonia Tree Place, and the northwestern Langur canopy corridor.',
+        ecology: 'Steep western buffer buffering Bangsar residential neighborhoods; supports arboreal dusky/banded langurs, insectivorous bats, and native dipterocarp seedlings.',
+        actions: ['Slope Erosion Control (FRIP)', 'Placemaking Area 3 Native Planting', 'Canopy Wildlife Corridor Protection'],
+        qrSample: {
+          tagId: 'PT-ZC-347',
+          scientificName: 'Alstonia angustiloba',
+          commonName: 'Pulai Tree (Namesake Species)',
+          girth: '164 cm',
+          ecologicalRole: 'Towering emergent rainforest tree after which Pulai Trail is named. Produces star-clustered leaves, milky latex, and wind-dispersed silky seeds.',
+          verifiedBy: 'Verified by Free Tree Society (FTS) & FRIM'
+        }
+      },
+      'zone-d': {
+        id: 'zone-d',
+        map: 'pulai',
+        category: 'TRiP Smart QR Zone',
+        badgeColor: 'bg-rose-100 text-rose-900 border-rose-300',
+        title: 'TRiP Zone D: Eagle Perch & Loop 3',
+        subtitle: 'Northern Highland Crest • Along Jalan Kelantan',
+        x: 820, y: 185, zoom: 1.95,
+        summary: 'The highest elevation sector along Pulai Loop 3, featuring Centipemu Grove, Centipemu Lishtat, Placemaking Area 4, and the Eagle Perch.',
+        ecology: 'Intermediate uphill forest ridge with tall emergent crowns. In late 2025, FTS reported eagles perching here—confirming a recovering urban apex food chain.',
+        actions: ['Highland Ridge Trail Maintenance', 'Apex Predator & Raptor Monitoring', 'Placemaking Area 4 Canopy Enrichment'],
+        qrSample: {
+          tagId: 'PT-ZD-588',
+          scientificName: 'Artocarpus elasticus',
+          commonName: 'Terap Nasi',
+          girth: '142 cm',
+          ecologicalRole: 'Keystone rainforest fruit tree providing high-energy fruits for hornbills, civets, and primates, while tall branches serve as raptor lookout perches.',
+          verifiedBy: 'Verified by Free Tree Society (FTS) & FRIM'
+        }
+      },
+      'zone-e': {
+        id: 'zone-e',
+        map: 'pulai',
+        category: 'TRiP Smart QR Zone',
+        badgeColor: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+        title: 'TRiP Zone E: AyeR Ponds & Fernery',
+        subtitle: 'Eastern Aquatic & Biodiversity Sanctuary',
+        x: 940, y: 385, zoom: 2.05,
+        summary: 'The ecological heart of the 2024–2026 CaSeH project: home to the two revitalised AyeR 1 & 2 wildlife ponds, Frog Pond, Putat, Lalangi, Fernery, and Oil Palm succession slope.',
+        ecology: 'Rich wetland-forest ecotone supporting tadpoles, multiple frog species, dragonflies, snakes, and 11+ butterfly species recorded in UBI baseline surveys.',
+        actions: ['AyeR Pond Monthly Maintenance', 'Natural Mosquito Biocontrol Monitoring', 'Fernery & Riparian Native Planting'],
+        qrSample: {
+          tagId: 'PT-ZE-741',
+          scientificName: 'Barringtonia racemosa',
+          commonName: 'Putat Kampung',
+          girth: '78 cm',
+          ecologicalRole: 'Native riparian tree thriving in moist valley soils near AyeR ponds; its pendulous night-blooming flower spikes attract moths and nectar-feeding bats.',
+          verifiedBy: 'Verified by Free Tree Society (FTS) & FRIM'
+        }
+      },
+
+      // --- SPECIFIC LANDMARKS & HABITATS (ALL 22+ POINTS) ---
+      'trailhead': {
+        id: 'trailhead',
+        map: 'pulai',
+        category: 'Trail Access & Gateway',
+        badgeColor: 'bg-rose-100 text-rose-900 border-rose-300',
+        title: 'Pulai Trailhead (Main Gateway)',
+        subtitle: 'Southwestern Entrance off Jalan Hospital',
+        x: 358, y: 692, zoom: 2.6,
+        summary: 'Official starting point of the 1.2 km Pulai Trail Urban Forest loop. Features bilingual FTS signage, trail safety guidelines, and QR trail introduction.',
+        ecology: 'Marks the abrupt microclimatic transition from paved urban road to shaded forest understory (2–4°C cooler beneath the canopy).',
+        actions: ['Signpost Maintenance', 'Household Litter Interception & Sorting', 'Visitor Biodiversity Briefing']
+      },
+      'fts-base': {
+        id: 'fts-base',
+        map: 'pulai',
+        category: 'Community Partner Hub',
+        badgeColor: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+        title: 'Free Tree Society (FTS) Partner Base',
+        subtitle: 'Trail Stewardship & Nursery Staging Point',
+        x: 348, y: 672, zoom: 2.6,
+        summary: 'Staging point for Free Tree Society Kuala Lumpur (led by Carolyn Lau) and MSU CaSeH volunteers during bi-monthly conservation sessions.',
+        ecology: 'Supply node for native saplings propagated at FTS Bangsar and Taman Tugu nurseries, plus recycled logs and donated pond fibre lining.',
+        actions: ['Bi-monthly Volunteer Sessions', 'Seedling Acclimatization', 'Community-Led Trail Planning']
+      },
+      'entrance-pond': {
+        id: 'entrance-pond',
+        map: 'pulai',
+        category: 'Aquatic Microhabitat',
+        badgeColor: 'bg-sky-100 text-sky-900 border-sky-300',
+        title: 'Entrance Wetland Pond',
+        subtitle: 'Zone A Lower Drainage Depression',
+        x: 442, y: 648, zoom: 2.6,
+        summary: 'Small seasonal water retention depression near the lower entrance trail that captures surface runoff from the southwestern slope.',
+        ecology: 'Supports moisture-loving sedges, damselflies, and understory amphibians entering from the Jalan Hospital buffer.',
+        actions: ['Leaf Litter Clearing', 'Water Quality & Mosquito Larvae Check']
+      },
+      'rubber-lookout': {
+        id: 'rubber-lookout',
+        map: 'pulai',
+        category: 'Heritage & Overlook',
+        badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
+        title: 'Rubber Lookout',
+        subtitle: 'Historic Estate Canopy Overlook • Zone A',
+        x: 478, y: 542, zoom: 2.5,
+        summary: 'Elevated vantage point showcasing legacy Para rubber trees (Hevea brasiliensis) now being naturally succeeded by indigenous rainforest species.',
+        ecology: 'Illustrates ecological succession in Bukit Persekutuan: old rubber trunks host dense epiphytes, mosses, and climbing rattans.',
+        actions: ['Footpath Step Reinforcement', 'Succession Canopy Monitoring']
+      },
+      'placemaking-1': {
+        id: 'placemaking-1',
+        map: 'pulai',
+        category: 'Placemaking Project Area',
+        badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
+        title: 'Placemaking Project Area 1',
+        subtitle: 'South Entry Trailhead Restoration • Zone B',
+        x: 696, y: 516, zoom: 2.4,
+        summary: 'Community restoration zone at the southern junction where volunteers converted eroded, leaf-strewn slopes into structured timber-and-stone steps.',
+        ecology: 'Enriched with native understory shrubs and groundcover to prevent soil washout during heavy Kuala Lumpur monsoons.',
+        actions: ['Timber & Stone Step Construction', 'Anti-Erosion Native Underplanting']
+      },
+      'placemaking-2': {
+        id: 'placemaking-2',
+        map: 'pulai',
+        category: 'Placemaking Project Area',
+        badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
+        title: 'Placemaking Project Area 2',
+        subtitle: 'Central Loop 1 Gathering & Planting Site • Zone B',
+        x: 752, y: 424, zoom: 2.4,
+        summary: 'Central educational clearing along Pulai Loop 1 used for student briefings, citizen science observations, and community tree planting.',
+        ecology: 'Open canopy pocket allowing sunlight to reach newly planted native fruit trees and pollinator-attracting flowering shrubs.',
+        actions: ['Outdoor Classroom Briefings', 'Native Fruit Tree Enrichment']
+      },
+      'placemaking-3': {
+        id: 'placemaking-3',
+        map: 'pulai',
+        category: 'Placemaking Project Area',
+        badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
+        title: 'Placemaking Project Area 3',
+        subtitle: 'West Slope Stabilization & Native Planting • Zone C',
+        x: 564, y: 196, zoom: 2.4,
+        summary: 'Hillside conservation site along the western ridge where CaSeH students and FTS volunteers stabilized steep trail segments.',
+        ecology: 'Protects root networks of mature ridge trees and prevents hikers from cutting informal shortcut trails that damage fragile topsoil.',
+        actions: ['Trail Edge Demarcation', 'Soil Conservation & Mulching']
+      },
+      'placemaking-4': {
+        id: 'placemaking-4',
+        map: 'pulai',
+        category: 'Placemaking Project Area',
+        badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
+        title: 'Placemaking Project Area 4',
+        subtitle: 'Northeast Ridge Habitat Enrichment • Zone D',
+        x: 1019, y: 230, zoom: 2.4,
+        summary: 'Upper Loop 2 & Loop 3 junction near Eagle Perch enriched with indigenous forest trees to strengthen the northern canopy buffer.',
+        ecology: 'Buffers the forest interior from Jalan Kelantan traffic noise while expanding foraging habitat for canopy birds and squirrels.',
+        actions: ['Native Sapling Planting', 'Invasive Weed Management']
+      },
+      'placemaking-5': {
+        id: 'placemaking-5',
+        map: 'pulai',
+        category: 'Placemaking Project Area',
+        badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
+        title: 'Placemaking Project Area 5',
+        subtitle: 'East Boundary Buffer near Oil Palm • Zone E',
+        x: 1119, y: 329, zoom: 2.4,
+        summary: 'Easternmost conservation station bordering Istana Kedah, gradually transitioning old oil palm stands back into native lowland forest.',
+        ecology: 'Provides shaded woodland cover and decaying log microhabitats for fungi, beetles, and forest floor amphibians.',
+        actions: ['Gradual Oil Palm Succession', 'Boundary Clean-ups']
+      },
+      'boysen': {
+        id: 'boysen',
+        map: 'pulai',
+        category: 'Woodland Station',
+        badgeColor: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+        title: 'Boysen Woodland Station',
+        subtitle: 'Southern Loop 1 Forest Stand • Zone B',
+        x: 808, y: 482, zoom: 2.5,
+        summary: 'Named woodland waypoint along the southern bend of Pulai Loop 1, connecting the Frog Pond valley to Placemaking Area 1.',
+        ecology: 'Cool, humid lower-slope forest rich in native saplings, ginger plants (Etlingera), and leaf-litter invertebrates.',
+        actions: ['Tagged Tree Inventory', 'Pathway Leaf Sweeping']
+      },
+      'bercium': {
+        id: 'bercium',
+        map: 'pulai',
+        category: 'Hillside Trail Segment',
+        badgeColor: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+        title: 'Bercium Hillside Segment',
+        subtitle: 'Western Slope Trail • Zone C',
+        x: 526, y: 272, zoom: 2.5,
+        summary: 'Scenic mid-slope trail stretch linking the western ridge climb with Pentatonia Tree Place.',
+        ecology: 'Features dense woody lianas (Entada spiralis), wild gingers, and shaded microclimates favored by forest spiders and fireflies.',
+        actions: ['Liana & Canopy Documentation', 'Erosion Barrier Maintenance']
+      },
+      'langur': {
+        id: 'langur',
+        map: 'pulai',
+        category: 'Wildlife Canopy Zone',
+        badgeColor: 'bg-orange-100 text-orange-900 border-orange-300',
+        title: 'Langur Canopy Zone',
+        subtitle: 'Northwestern Primate Corridor • Zone C / Loop 3',
+        x: 536, y: 142, zoom: 2.5,
+        summary: 'High-canopy forest sector in the northwest where troops of native langurs (leaf monkeys) traverse between Bukit Persekutuan and Taman Botani Perdana.',
+        ecology: 'Demonstrates the vital role of Pulai Trail as an urban green corridor enabling arboreal wildlife movement across Kuala Lumpur.',
+        actions: ['Canopy Connectivity Protection', 'Citizen Science Wildlife Logging (iNaturalist)']
+      },
+      'pentatonia': {
+        id: 'pentatonia',
+        map: 'pulai',
+        category: 'Botanical Tree Stand',
+        badgeColor: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+        title: 'Pentatonia Tree Place',
+        subtitle: 'Central-West Botanical Stand • Zone C',
+        x: 626, y: 306, zoom: 2.5,
+        summary: 'Distinctive botanical cluster along the western trail loop featuring tagged mature specimen trees and dense tropical undergrowth.',
+        ecology: 'High floral diversity supporting native forest understory birds, butterflies, and epiphytic ferns.',
+        actions: ['FRIM/FTS Tree Girth Tagging', 'QR Botanical Content Verification']
+      },
+      'centipemu-grove': {
+        id: 'centipemu-grove',
+        map: 'pulai',
+        category: 'Northern Forest Grove',
+        badgeColor: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+        title: 'Centipemu Grove',
+        subtitle: 'Upper Loop 1 & Loop 3 Junction • Zone D',
+        x: 718, y: 204, zoom: 2.5,
+        summary: 'Shaded highland grove where Pulai Loop 1 meets the northern ridge climb of Pulai Loop 3.',
+        ecology: 'Mixed secondary rainforest canopy with deep humus soils and abundant fern and palm undergrowth (Caryota mitis, Arenga pinnata).',
+        actions: ['Junction Signposting', 'Native Palm & Tree Conservation']
+      },
+      'centipemu-lishtat': {
+        id: 'centipemu-lishtat',
+        map: 'pulai',
+        category: 'Northern Woodland Cluster',
+        badgeColor: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+        title: 'Centipemu Lishtat',
+        subtitle: 'Upper-Northern Woodland • Zone D',
+        x: 826, y: 204, zoom: 2.5,
+        summary: 'Upper-northern forest waypoint along the ridge crest leading eastward toward Eagle Perch.',
+        ecology: 'Provides sheltered nesting and perching branches for forest raptors and hornbills overlooking the central valley.',
+        actions: ['Ridge Footpath Maintenance', 'Bird & Raptor Observation']
+      },
+      'eagle-perch': {
+        id: 'eagle-perch',
+        map: 'pulai',
+        category: 'Apex Wildlife Hotspot',
+        badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
+        title: 'Eagle Perch (Apex Predator Sighting)',
+        subtitle: 'Northeast High Canopy • Zone D / Loop 2–3',
+        x: 1018, y: 182, zoom: 2.5,
+        summary: 'Emergent high-canopy point where FTS reported eagles sighting and nesting activity by late 2025—a landmark ecological milestone for Pulai Trail.',
+        ecology: 'Apex predators only return when lower trophic levels (insects → frogs/snakes → birds) are healthy, proving the success of AyeR and FRIP.',
+        actions: ['Low-Disturbance Observation Zone', 'Food-Chain Recovery Documentation']
+      },
+      'putat': {
+        id: 'putat',
+        map: 'pulai',
+        category: 'Riparian Tree Cluster',
+        badgeColor: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+        title: 'Putat Riparian Tree Cluster',
+        subtitle: 'Central Valley Saddle Between Loops 1 & 2 • Zone E',
+        x: 868, y: 316, zoom: 2.5,
+        summary: 'Lush valley stand of native Putat trees (Barringtonia racemosa) situated just upslope of the AyeR 1 & 2 wildlife ponds.',
+        ecology: 'Retains soil moisture and channels rainwater runoff down the cliff slope into the AyeR aquatic system.',
+        actions: ['Watershed Slope Protection', 'QR Species Interpretation']
+      },
+      'lalangi': {
+        id: 'lalangi',
+        map: 'pulai',
+        category: 'Sunny Meadow Clearing',
+        badgeColor: 'bg-lime-100 text-lime-900 border-lime-300',
+        title: 'Lalangi Clearing',
+        subtitle: 'Central Loop 1 Sunlit Pocket • Zone E',
+        x: 786, y: 366, zoom: 2.5,
+        summary: 'Open sunlit grassy glade in the center of Pulai Loop 1 that contrasts with the surrounding dense forest shade.',
+        ecology: 'Vital basking and nectar-foraging habitat for Pulai Trail’s 11+ butterfly species and sun-loving dragonflies.',
+        actions: ['Selective Glade Management', 'Pollinator & Butterfly Surveys']
+      },
+      'ayer-ponds': {
+        id: 'ayer-ponds',
+        map: 'pulai',
+        category: 'Flagship Aquatic Habitat',
+        badgeColor: 'bg-sky-100 text-sky-900 border-sky-300',
+        title: 'AyeR 1 & 2 Revitalised Wildlife Ponds',
+        subtitle: 'Cliff-Runoff Aquatic Ecosystem • Zone E',
+        x: 874, y: 392, zoom: 2.7,
+        summary: 'Flagship 2024–2026 CaSeH achievement: two thriving wildlife ponds constructed in early 2025 along a natural cliff-runoff pathway after two earlier ponds failed from mud overflow and a mini landslide.',
+        ecology: 'Now teeming with tadpoles, multiple frog species (up from just 1 species in 2019), dragonflies, and snakes—built at near-zero cost using donated fibre lining, recycled logs, and FTS nursery edge plants.',
+        actions: ['Monthly Leaf & Stagnant Debris Removal', 'Edge Plant Maintenance (Biocontrol)', '2027 Rainwater Harvesting & Mosquito Study']
+      },
+      'frog-pond': {
+        id: 'frog-pond',
+        map: 'pulai',
+        category: 'Amphibian Breeding Habitat',
+        badgeColor: 'bg-sky-100 text-sky-900 border-sky-300',
+        title: 'Frog Pond',
+        subtitle: 'Lower Valley Amphibian Sanctuary • Zone E',
+        x: 895, y: 452, zoom: 2.6,
+        summary: 'Dedicated amphibian breeding pool situated just south of AyeR 1 & 2, providing calm water for native frogs including the four-lined tree frog.',
+        ecology: 'Dragonfly nymphs and tadpoles naturally regulate mosquito larvae, demonstrating ecological public health in an urban forest.',
+        actions: ['Amphibian & Dragonfly Bioindicator Log', 'Edge Vegetation Care']
+      },
+      'fernery': {
+        id: 'fernery',
+        map: 'pulai',
+        category: 'Botanical Microhabitat',
+        badgeColor: 'bg-teal-100 text-teal-900 border-teal-300',
+        title: 'The Fernery',
+        subtitle: 'Shaded Tropical Fern Gully • Zone E',
+        x: 965, y: 396, zoom: 2.5,
+        summary: 'Cool, humid gully along Pulai Loop 2 showcasing terrestrial ferns, bird’s-nest ferns (Asplenium nidus), and Selaginella clubmosses.',
+        ecology: 'High humidity and filtered light create an ideal refuge for moisture-sensitive forest floor flora and amphibians.',
+        actions: ['Epiphyte & Fern Conservation', 'Footpath Drainage Care']
+      },
+      'oil-rumble': {
+        id: 'oil-rumble',
+        map: 'pulai',
+        category: 'Succession Slope',
+        badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
+        title: 'Oil Rumble Slope',
+        subtitle: 'Southeastern Slope • Zone E / Loop 2',
+        x: 966, y: 466, zoom: 2.5,
+        summary: 'Sloping eastern trail section connecting the Fernery and Frog Pond basin up toward the Oil Palm ridge.',
+        ecology: 'Demonstrates soil stabilization where native tree roots anchor the hillside above the AyeR wetland valley.',
+        actions: ['Slope Step Reinforcement', 'Runoff Channel Monitoring']
+      },
+      'oil-palm': {
+        id: 'oil-palm',
+        map: 'pulai',
+        category: 'Ecological Succession Zone',
+        badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
+        title: 'Oil Palm Succession Stand',
+        subtitle: 'Eastern Boundary • Zone E / Loop 2',
+        x: 1115, y: 276, zoom: 2.5,
+        summary: 'Legacy oil palm cluster (Elaeis guineensis) on the eastern edge of Pulai Loop 2 undergoing managed ecological succession into native forest.',
+        ecology: 'Decaying palm fronds provide rich organic mulch and nesting sites for forest invertebrates while native saplings grow underneath.',
+        actions: ['Gradual Native Canopy Replacement', 'Placemaking Area 5 Enrichment']
+      },
+
+      // --- BUKIT PERSEKUTUAN REGIONAL MAP TRAILS (4 TRAILS) ---
+      'reg-jungle-fowl': {
+        id: 'reg-jungle-fowl',
+        map: 'regional',
+        category: 'MNS Regional Forest Trail',
+        badgeColor: 'bg-purple-100 text-purple-900 border-purple-300',
+        title: 'Jungle Fowl Trail (600 metres)',
+        subtitle: 'Northwestern Ridge • Bukit Persekutuan',
+        x: 210, y: 460, zoom: 2.1,
+        summary: 'A 600-metre forest trail traversing the 75m–100m western contour slopes south of Galeria Sri Perdana, connecting directly into Pulai Trail.',
+        ecology: 'Mature secondary urban forest providing habitat for red junglefowl, forest birds, and native dipterocarps.',
+        actions: ['MNS Regional Trail Network', 'Corridor Link to Pulai Trail']
+      },
+      'reg-pulau': {
+        id: 'reg-pulau',
+        map: 'regional',
+        category: 'MNS Regional Forest Trail',
+        badgeColor: 'bg-purple-100 text-purple-900 border-purple-300',
+        title: 'Pulau / Pulai Trail (480m / 1,480m)',
+        subtitle: '13-Acre Smart Community Forest • Bukit Persekutuan',
+        x: 340, y: 600, zoom: 2.2,
+        summary: 'Mapped as Pulau Trail on the 2017 MNS regional map (480m core / 1,480m extended network) and revitalised into the 1.2 km Pulai Trail Smart Forest by FTS and MSU CaSeH.',
+        ecology: 'Features 819 tagged trees across 5 TRiP zones, 3 interconnected loops, and the AyeR wildlife ponds.',
+        actions: ['Click "Pulai Trail Footprint" tab above to explore all 22+ internal sites!']
+      },
+      'reg-cempedak': {
+        id: 'reg-cempedak',
+        map: 'regional',
+        category: 'MNS Regional Forest Trail',
+        badgeColor: 'bg-purple-100 text-purple-900 border-purple-300',
+        title: 'Cempedak Trail (600 metres)',
+        subtitle: 'Central Valley Off Jalan Johor',
+        x: 540, y: 760, zoom: 2.1,
+        summary: 'A 600-metre forest trail running parallel to Jalan Johor across the 75m hillside enclave in central Bukit Persekutuan.',
+        ecology: 'Named after mature cempedak fruit trees near its entrance; supports high plant diversity and enrichment plantings.',
+        actions: ['MNS Urban Community Forest Conservation']
+      },
+      'reg-heritage': {
+        id: 'reg-heritage',
+        map: 'regional',
+        category: 'MNS Regional Forest Trail',
+        badgeColor: 'bg-purple-100 text-purple-900 border-purple-300',
+        title: 'Heritage Trails * (370 metres)',
+        subtitle: 'Heritage Trail (215m) + Thunbergia Trail (155m) • Near MNS',
+        x: 685, y: 595, zoom: 2.2,
+        summary: 'Located adjacent to the Malaysian Nature Society (MNS) headquarters and Asrama Darul Falah along the 50m contour.',
+        ecology: 'Comprises the 215m Heritage Trail and 155m Thunbergia Trail, showcasing heritage trees and flowering climbers.',
+        actions: ['Malaysian Nature Society (MNS) Environmental Education']
+      }
+    };
+
+    // -------------------------------------------------------------------------
+    // 2. 7-STOP GUIDED CONSERVATION JOURNEY DATA
+    // -------------------------------------------------------------------------
+    const GUIDED_STOPS = [
+      {
+        stopNum: 1,
+        poiId: 'trailhead',
+        distance: '0.00 km',
+        title: 'Stop 1: Pulai Trailhead & FTS Gateway',
+        zoneBadge: 'TRiP Zone A',
+        narrative: 'Begin your 1.2 km walk at the Jalan Hospital gateway. Here, Free Tree Society (FTS) and MSU CaSeH volunteers greet visitors, clear household waste dumped along the forest edge, and introduce the Smart Forest QR system.',
+        highlight: '819 trees ≥40cm girth were tagged across 5 zones by 85+ volunteers in 2022.'
+      },
+      {
+        stopNum: 2,
+        poiId: 'rubber-lookout',
+        distance: '0.20 km',
+        title: 'Stop 2: Rubber Lookout & Placemaking Area 1',
+        zoneBadge: 'TRiP Zone A → B',
+        narrative: 'Climb the timber-and-stone steps built during monthly FRIP sessions. Look up at towering Para rubber trees (Hevea brasiliensis) draped in epiphytic ferns—living reminders of Bukit Persekutuan’s former rubber estate.',
+        highlight: 'Hand-built steps prevent soil erosion and stop hikers from creating damaging shortcut paths.'
+      },
+      {
+        stopNum: 3,
+        poiId: 'langur',
+        distance: '0.42 km',
+        title: 'Stop 3: Western Ridge, Bercium & Langur Corridor',
+        zoneBadge: 'TRiP Zone C',
+        narrative: 'Follow the western slope past Pentatonia Tree Place and Placemaking Area 3. In the upper canopy here, troops of wild langurs travel between Bukit Persekutuan and Taman Botani Perdana.',
+        highlight: 'Home to towering namesake Pulai trees (Alstonia angustiloba) with star-clustered leaves.'
+      },
+      {
+        stopNum: 4,
+        poiId: 'eagle-perch',
+        distance: '0.68 km',
+        title: 'Stop 4: Northern Crest & Eagle Perch (Loop 3)',
+        zoneBadge: 'TRiP Zone D',
+        narrative: 'Ascend Pulai Loop 3 past Centipemu Grove and Centipemu Lishtat to the Eagle Perch. In late 2025, FTS reported eagles perching here—confirming that restoring insects and frogs brings back apex predators.',
+        highlight: 'Intermediate uphill ridge climb offering high-canopy raptor observation.'
+      },
+      {
+        stopNum: 5,
+        poiId: 'fernery',
+        distance: '0.88 km',
+        title: 'Stop 5: Eastern Loop 2, Oil Palm & The Fernery',
+        zoneBadge: 'TRiP Zone E',
+        narrative: 'Descend into Pulai Loop 2 past Placemaking Area 5 and old oil palms slowly succeeding back into native forest, entering the cool, humid microclimate of The Fernery.',
+        highlight: 'Supports bird’s-nest ferns, Selaginella clubmosses, and shade-loving forest frogs.'
+      },
+      {
+        stopNum: 6,
+        poiId: 'ayer-ponds',
+        distance: '1.02 km',
+        title: 'Stop 6: AyeR 1 & 2 Wildlife Ponds & Frog Pond',
+        zoneBadge: 'TRiP Zone E • Flagship',
+        narrative: 'Arrive at the crown jewel of the 2024–2026 CaSeH project. After two initial ponds failed from mud overflow and a mini landslide, students and FTS studied slope runoff and built two thriving cliff-fed ponds in early 2025.',
+        highlight: 'Now alive with tadpoles, multiple frog species, snakes, and dragonflies that naturally eat mosquito larvae!'
+      },
+      {
+        stopNum: 7,
+        poiId: 'putat',
+        distance: '1.20 km',
+        title: 'Stop 7: Heart of Loop 1 — Putat, Lalangi & Boysen',
+        zoneBadge: 'TRiP Zone E → B',
+        narrative: 'Complete your loop through the Putat riparian stand, the sunlit Lalangi butterfly glade (home to 11+ butterfly species), and Boysen station before returning to the Trailhead.',
+        highlight: 'Next in 2027: Rainwater harvesting units & a 12-month FHLS mosquito biocontrol study.'
+      }
+    ];
+
+    // -------------------------------------------------------------------------
+    // 3. STATE & CAMERA ENGINE (SMOOTH ANIMATED VIEWBOX + PAN/ZOOM)
+    // -------------------------------------------------------------------------
+    let currentMapView = 'pulai'; // 'pulai' | 'regional'
+    let currentPOIId = 'ayer-ponds';
+    let currentJourneyIdx = 0;
+    let autoPlayInterval = null;
+    let legendExpanded = true;
+
+    // Camera state per map
+    const MAP_CONFIG = {
+      pulai: {
+        svgId: 'svg-pulai',
+        defaultVB: { x: 0, y: 0, w: 1200, h: 840 },
+        currentVB: { x: 0, y: 0, w: 1200, h: 840 },
+        baseMeters: 100,
+        metaLabel: '13 Acres • 1.2 km Loop',
+        zones: [
+          { label: 'Whole Map (Reset)', action: () => resetCamera(), badge: 'All' },
+          { label: 'TRiP Zone A: Trailhead & FTS', poi: 'zone-a', color: 'bg-amber-500' },
+          { label: 'TRiP Zone B: South Loop & Boysen', poi: 'zone-b', color: 'bg-sky-500' },
+          { label: 'TRiP Zone C: West Ridge & Langur', poi: 'zone-c', color: 'bg-purple-500' },
+          { label: 'TRiP Zone D: Eagle Perch & Loop 3', poi: 'zone-d', color: 'bg-rose-500' },
+          { label: 'TRiP Zone E: AyeR Ponds & Fernery', poi: 'zone-e', color: 'bg-emerald-500' }
+        ]
+      },
+      regional: {
+        svgId: 'svg-regional',
+        defaultVB: { x: 0, y: 0, w: 1100, h: 1350 },
+        currentVB: { x: 0, y: 0, w: 1100, h: 1350 },
+        baseMeters: 200,
+        metaLabel: '1 cm = 70 m • MNS 2017',
+        zones: [
+          { label: 'Whole Regional Map', action: () => resetCamera(), badge: 'All' },
+          { label: 'Pulau / Pulai Trail', poi: 'reg-pulau', color: 'bg-amber-500' },
+          { label: 'Jungle Fowl Trail (600m)', poi: 'reg-jungle-fowl', color: 'bg-purple-600' },
+          { label: 'Cempedak Trail (600m)', poi: 'reg-cempedak', color: 'bg-purple-600' },
+          { label: 'Heritage Trails (370m)', poi: 'reg-heritage', color: 'bg-purple-600' }
+        ]
+      }
+    };
+
+    let animFrameId = null;
+
+    function applyViewBox(mapKey, vb) {
+      const cfg = MAP_CONFIG[mapKey];
+      cfg.currentVB = { ...vb };
+      const svgEl = document.getElementById(cfg.svgId);
+      svgEl.setAttribute('viewBox', `${vb.x.toFixed(2)} ${vb.y.toFixed(2)} ${vb.w.toFixed(2)} ${vb.h.toFixed(2)}`);
+      updateHUD(mapKey);
+    }
+
+    function animateCameraTo(mapKey, targetX, targetY, zoomFactor) {
+      const cfg = MAP_CONFIG[mapKey];
+      const def = cfg.defaultVB;
+      const targetW = def.w / zoomFactor;
+      const targetH = def.h / zoomFactor;
+      const targetVB = {
+        x: targetX - targetW / 2,
+        y: targetY - targetH / 2,
+        w: targetW,
+        h: targetH
+      };
+
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+
+      const startVB = { ...cfg.currentVB };
+      const duration = 550; // ms
+      const startTime = performance.now();
+
+      function step(now) {
+        const elapsed = now - startTime;
+        const t = Math.min(1, elapsed / duration);
+        // Smooth easeInOutCubic
+        const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+        const interp = {
+          x: startVB.x + (targetVB.x - startVB.x) * ease,
+          y: startVB.y + (targetVB.y - startVB.y) * ease,
+          w: startVB.w + (targetVB.w - startVB.w) * ease,
+          h: startVB.h + (targetVB.h - startVB.h) * ease
+        };
+        applyViewBox(mapKey, interp);
+
+        if (t < 1) {
+          animFrameId = requestAnimationFrame(step);
+        }
+      }
+      animFrameId = requestAnimationFrame(step);
+    }
+
+    function resetCamera() {
+      const cfg = MAP_CONFIG[currentMapView];
+      animateCameraTo(currentMapView, cfg.defaultVB.w / 2, cfg.defaultVB.h / 2, 1);
+      document.getElementById('hud-zone-label').textContent =
+        currentMapView === 'pulai' ? 'View: Full 13-Acre Pulai Trail' : 'View: Bukit Persekutuan Regional';
+    }
+
+    function zoomBy(factor) {
+      const cfg = MAP_CONFIG[currentMapView];
+      const vb = cfg.currentVB;
+      const centerX = vb.x + vb.w / 2;
+      const centerY = vb.y + vb.h / 2;
+      const currentZoom = cfg.defaultVB.w / vb.w;
+      const nextZoom = Math.min(6, Math.max(0.75, currentZoom * factor));
+      animateCameraTo(currentMapView, centerX, centerY, nextZoom);
+    }
+
+    function updateHUD(mapKey) {
+      const cfg = MAP_CONFIG[mapKey];
+      const zoomRatio = cfg.defaultVB.w / cfg.currentVB.w;
+      document.getElementById('hud-zoom-level').textContent = `${Math.round(zoomRatio * 100)}%`;
+
+      const scaledMax = Math.round(cfg.baseMeters / zoomRatio);
+      const scaledMid = Math.round(scaledMax / 2);
+      document.getElementById('scale-mid-label').textContent = `${scaledMid}m`;
+      document.getElementById('scale-max-label').textContent = `${scaledMax}m`;
+      document.getElementById('scale-meta-label').textContent = cfg.metaLabel;
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. DRAG-TO-PAN & MOUSE WHEEL ZOOM INTERACTION
+    // -------------------------------------------------------------------------
+    function setupPanAndZoom() {
+      const wrapper = document.getElementById('map-canvas-wrapper');
+      let isDragging = false;
+      let startClientX = 0;
+      let startClientY = 0;
+      let startVB = null;
+
+      wrapper.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.poi-node')) return; // Allow clean clicks on POIs
+        isDragging = true;
+        wrapper.classList.add('grabbing');
+        startClientX = e.clientX;
+        startClientY = e.clientY;
+        startVB = { ...MAP_CONFIG[currentMapView].currentVB };
+        wrapper.setPointerCapture(e.pointerId);
+      });
+
+      wrapper.addEventListener('pointermove', (e) => {
+        if (!isDragging || !startVB) return;
+        const rect = wrapper.getBoundingClientRect();
+        const scaleX = startVB.w / rect.width;
+        const scaleY = startVB.h / rect.height;
+        const dx = (e.clientX - startClientX) * scaleX;
+        const dy = (e.clientY - startClientY) * scaleY;
+
+        applyViewBox(currentMapView, {
+          x: startVB.x - dx,
+          y: startVB.y - dy,
+          w: startVB.w,
+          h: startVB.h
+        });
+      });
+
+      const endDrag = () => {
+        isDragging = false;
+        wrapper.classList.remove('grabbing');
+      };
+      wrapper.addEventListener('pointerup', endDrag);
+      wrapper.addEventListener('pointercancel', endDrag);
+
+      // Wheel zoom anchored at cursor
+      wrapper.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const cfg = MAP_CONFIG[currentMapView];
+        const vb = cfg.currentVB;
+        const rect = wrapper.getBoundingClientRect();
+        const mouseXRatio = (e.clientX - rect.left) / rect.width;
+        const mouseYRatio = (e.clientY - rect.top) / rect.height;
+
+        const factor = e.deltaY < 0 ? 0.85 : 1.18;
+        const newW = Math.min(cfg.defaultVB.w * 1.3, Math.max(cfg.defaultVB.w / 6, vb.w * factor));
+        const newH = Math.min(cfg.defaultVB.h * 1.3, Math.max(cfg.defaultVB.h / 6, vb.h * factor));
+
+        const newX = vb.x + (vb.w - newW) * mouseXRatio;
+        const newY = vb.y + (vb.h - newH) * mouseYRatio;
+
+        applyViewBox(currentMapView, { x: newX, y: newY, w: newW, h: newH });
+      }, { passive: false });
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. MAP VIEW SWITCHING & TOOLBAR RENDERING
+    // -------------------------------------------------------------------------
+    function switchMapView(view) {
+      currentMapView = view;
+      const svgPulai = document.getElementById('svg-pulai');
+      const svgRegional = document.getElementById('svg-regional');
+      const btnPulai = document.getElementById('btn-view-pulai');
+      const btnRegional = document.getElementById('btn-view-regional');
+
+      const legPulai = document.getElementById('legend-pulai-items');
+      const legReg = document.getElementById('legend-regional-items');
+
+      if (view === 'pulai') {
+        svgPulai.classList.remove('hidden');
+        svgRegional.classList.add('hidden');
+        btnPulai.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-forest-600 text-white shadow';
+        btnRegional.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-forest-100 hover:text-white';
+        legPulai.classList.remove('hidden');
+        legReg.classList.add('hidden');
+      } else {
+        svgRegional.classList.remove('hidden');
+        svgPulai.classList.add('hidden');
+        btnRegional.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-forest-600 text-white shadow';
+        btnPulai.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-forest-100 hover:text-white';
+        legReg.classList.remove('hidden');
+        legPulai.classList.add('hidden');
+      }
+
+      renderZoneToolbar();
+      resetCamera();
+    }
+
+    function renderZoneToolbar() {
+      const toolbar = document.getElementById('zone-toolbar');
+      const zones = MAP_CONFIG[currentMapView].zones;
+      toolbar.innerHTML = zones.map((z) => {
+        if (z.action) {
+          return `
+            <button onclick="resetCamera()"
+              class="shrink-0 px-2.5 py-1.5 rounded-xl bg-forest-900 hover:bg-forest-800 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs cursor-pointer">
+              <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" /></svg>
+              <span>${z.label}</span>
+            </button>
+          `;
+        }
+        return `
+          <button onclick="selectPOI('${z.poi}')"
+            class="shrink-0 px-2.5 py-1.5 rounded-xl bg-parchment-50 hover:bg-parchment-200 text-forest-900 border border-parchment-300 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer">
+            <span class="w-2 h-2 rounded-full ${z.color}"></span>
+            <span>${z.label}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. LEGEND LAYER TOGGLES
+    // -------------------------------------------------------------------------
+    function toggleMapLayer(layerId, visible) {
+      const el = document.getElementById(layerId);
+      if (!el) return;
+      if (visible) el.classList.remove('layer-hidden');
+      else el.classList.add('layer-hidden');
+    }
+
+    function toggleTRiPLayers(visible) {
+      toggleMapLayer('layer-pulai-zones', visible);
+      toggleMapLayer('layer-pulai-qr-badges', visible);
+    }
+
+    function toggleLegend() {
+      legendExpanded = !legendExpanded;
+      const body = document.getElementById('legend-body');
+      const icon = document.getElementById('legend-toggle-icon');
+      if (legendExpanded) {
+        body.classList.remove('hidden');
+        icon.textContent = 'Hide';
+      } else {
+        body.classList.add('hidden');
+        icon.textContent = 'Show';
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. POI SELECTION, CAMERA ZOOM & INSPECTOR RENDERING
+    // -------------------------------------------------------------------------
+    function selectPOI(poiId, switchToInspector = true) {
+      const poi = POI_DATA[poiId];
+      if (!poi) return;
+
+      currentPOIId = poiId;
+
+      // Switch map view automatically if POI belongs to the other map
+      if (poi.map !== currentMapView) {
+        switchMapView(poi.map);
+      }
+
+      // Highlight active SVG node
+      document.querySelectorAll('.poi-node').forEach((n) => n.classList.remove('selected'));
+      document.querySelectorAll(`.poi-node[data-poi="${poiId}"]`).forEach((n) => n.classList.add('selected'));
+
+      // Smooth camera pan & zoom
+      animateCameraTo(poi.map, poi.x, poi.y, poi.zoom);
+      document.getElementById('hud-zone-label').textContent = `Focus: ${poi.title}`;
+
+      // Sync dropdown
+      const dropdown = document.getElementById('poi-quick-select');
+      if (dropdown) dropdown.value = poiId;
+
+      // Render Inspector Card
+      renderInspectorCard(poi);
+
+      if (switchToInspector) {
+        switchSideTab('inspector');
+      }
+    }
+
+    function renderInspectorCard(poi) {
+      const container = document.getElementById('inspector-card-container');
+
+      const qrBlock = poi.qrSample ? `
+        <div class="bg-gradient-to-br from-forest-950 to-forest-900 text-parchment-50 p-4 rounded-2xl border border-forest-700 shadow-md space-y-2.5">
+          <div class="flex items-center justify-between border-b border-forest-700/80 pb-2">
+            <div class="flex items-center gap-2">
+              <!-- Crisp Inline SVG QR Code Icon -->
+              <div class="w-9 h-9 rounded-lg bg-white p-1 shrink-0 flex items-center justify-center">
+                <svg viewBox="0 0 24 24" class="w-full h-full fill-forest-950">
+                  <path d="M3 3h7v7H3V3zm2 2v3h3V5H5zm9-2h7v7h-7V3zm2 2v3h3V5h-3zM3 14h7v7H3v-7zm2 2v3h3v-3H5zm11-2h2v2h-2v-2zm3 0h2v4h-2v-4zm-5 3h2v4h-2v-4zm3 2h4v2h-4v-2z"/>
+                </svg>
+              </div>
+              <div>
+                <div class="text-[10px] font-mono uppercase tracking-wider text-amber-400">Smart Forest Trail QR Preview</div>
+                <div class="font-mono font-bold text-xs text-white">Tree Tag #${poi.qrSample.tagId} • Girth ${poi.qrSample.girth}</div>
+              </div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+              FTS Verified
+            </span>
+          </div>
+
+          <div>
+            <div class="font-display font-bold text-sm text-white">${poi.qrSample.commonName}</div>
+            <div class="text-xs italic text-amber-300 font-medium">${poi.qrSample.scientificName}</div>
+          </div>
+
+          <p class="text-xs text-forest-100 leading-relaxed">
+            ${poi.qrSample.ecologicalRole}
+          </p>
+
+          <div class="pt-1 flex items-center justify-between text-[10px] font-mono text-forest-200">
+            <span>${poi.qrSample.verifiedBy}</span>
+            <span>Early 2025 Deployment</span>
+          </div>
+        </div>
+      ` : '';
+
+      container.innerHTML = `
+        <div class="bg-white p-4 rounded-2xl border border-parchment-300 shadow-xs space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${poi.badgeColor}">
+                ${poi.category}
+              </span>
+              <h2 class="font-display font-extrabold text-base sm:text-lg text-forest-900 mt-1.5 leading-snug">
+                ${poi.title}
+              </h2>
+              <p class="text-xs font-medium text-stone-500">${poi.subtitle}</p>
+            </div>
+          </div>
+
+          <p class="text-xs sm:text-sm text-stone-700 leading-relaxed">
+            ${poi.summary}
+          </p>
+
+          <div class="p-3 rounded-xl bg-forest-50 border border-forest-100">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-forest-800 mb-1">Habitat &amp; Biodiversity Role</div>
+            <p class="text-xs text-forest-900 leading-relaxed">${poi.ecology}</p>
+          </div>
+
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">Conservation &amp; Stewardship Actions</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${poi.actions.map(act => `
+                <span class="px-2.5 py-1 rounded-lg bg-parchment-100 border border-parchment-300 text-[11px] font-semibold text-forest-900">
+                  ✓ ${act}
+                </span>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+
+        ${qrBlock}
+      `;
+    }
+
+    function populatePOIDropdown() {
+      const select = document.getElementById('poi-quick-select');
+      const groups = {
+        'TRiP Smart QR Zones (5 Zones)': ['zone-a', 'zone-b', 'zone-c', 'zone-d', 'zone-e'],
+        'Flagship Aquatic & Placemaking Sites': ['ayer-ponds', 'frog-pond', 'entrance-pond', 'placemaking-1', 'placemaking-2', 'placemaking-3', 'placemaking-4', 'placemaking-5'],
+        'Pulai Trail Botanical & Wildlife Landmarks': ['trailhead', 'fts-base', 'rubber-lookout', 'boysen', 'bercium', 'langur', 'pentatonia', 'centipemu-grove', 'centipemu-lishtat', 'eagle-perch', 'putat', 'lalangi', 'fernery', 'oil-rumble', 'oil-palm'],
+        'Bukit Persekutuan Regional Trails (MNS)': ['reg-pulau', 'reg-jungle-fowl', 'reg-cempedak', 'reg-heritage']
+      };
+
+      select.innerHTML = Object.entries(groups).map(([groupLabel, ids]) => `
+        <optgroup label="${groupLabel}">
+          ${ids.map(id => `<option value="${id}">${POI_DATA[id].title}</option>`).join('')}
+        </optgroup>
+      `).join('');
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. 7-STOP GUIDED CONSERVATION JOURNEY LOGIC
+    // -------------------------------------------------------------------------
+    function startGuidedJourney() {
+      switchMapView('pulai');
+      switchSideTab('journey');
+      goToJourneyStop(0);
+    }
+
+    function goToJourneyStop(idx) {
+      currentJourneyIdx = (idx + GUIDED_STOPS.length) % GUIDED_STOPS.length;
+      const stop = GUIDED_STOPS[currentJourneyIdx];
+
+      // Zoom camera to stop's POI without switching away from Journey tab
+      selectPOI(stop.poiId, false);
+
+      document.getElementById('journey-step-counter').textContent = `Stop ${stop.stopNum} of 7`;
+
+      const detailEl = document.getElementById('journey-active-detail');
+      detailEl.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+            ${stop.zoneBadge}
+          </span>
+          <span class="text-xs font-mono font-bold text-forest-700">Trail Marker: ${stop.distance}</span>
+        </div>
+        <h3 class="font-display font-extrabold text-base text-forest-900">${stop.title}</h3>
+        <p class="text-xs sm:text-sm text-stone-700 leading-relaxed">${stop.narrative}</p>
+        <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 font-medium">
+          <strong>Key Field Insight:</strong> ${stop.highlight}
+        </div>
+      `;
+
+      // Update checklist highlights
+      const listEl = document.getElementById('journey-stops-list');
+      listEl.innerHTML = GUIDED_STOPS.map((s, i) => {
+        const isCurrent = i === currentJourneyIdx;
+        return `
+          <button onclick="goToJourneyStop(${i})"
+            class="w-full text-left p-2.5 rounded-xl border transition flex items-center justify-between gap-2 cursor-pointer ${
+              isCurrent
+                ? 'bg-forest-900 text-white border-forest-900 shadow-sm'
+                : 'bg-white hover:bg-parchment-100 text-forest-900 border-parchment-300'
+            }">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+                isCurrent ? 'bg-amber-500 text-white' : 'bg-parchment-200 text-forest-900'
+              }">${s.stopNum}</span>
+              <span class="text-xs font-semibold truncate">${s.title.replace(/^Stop \d+:\s*/, '')}</span>
+            </div>
+            <span class="text-[10px] font-mono shrink-0 ${isCurrent ? 'text-amber-300' : 'text-stone-400'}">${s.distance}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function nextJourneyStop() {
+      goToJourneyStop(currentJourneyIdx + 1);
+    }
+
+    function prevJourneyStop() {
+      goToJourneyStop(currentJourneyIdx - 1);
+    }
+
+    function toggleAutoPlayTour() {
+      const btn = document.getElementById('btn-autoplay-tour');
+      if (autoPlayInterval) {
+        clearInterval(autoPlayInterval);
+        autoPlayInterval = null;
+        btn.innerHTML = '▶ Auto-Play';
+        btn.classList.remove('bg-rose-600');
+        btn.classList.add('bg-amber-500');
+      } else {
+        btn.innerHTML = '⏸ Pause';
+        btn.classList.remove('bg-amber-500');
+        btn.classList.add('bg-rose-600');
+        autoPlayInterval = setInterval(() => {
+          nextJourneyStop();
+        }, 4200);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. RIGHT-HAND PANEL TAB SWITCHING
+    // -------------------------------------------------------------------------
+    function switchSideTab(tabName) {
+      const tabs = ['inspector', 'journey', 'impact'];
+      tabs.forEach((t) => {
+        const panel = document.getElementById(`side-tab-${t}`);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tabName) {
+          panel.classList.remove('hidden');
+          btn.className = 'py-2 px-2 rounded-xl text-xs font-bold transition-all bg-forest-900 text-white shadow-sm flex items-center justify-center gap-1';
+        } else {
+          panel.classList.add('hidden');
+          btn.className = 'py-2 px-2 rounded-xl text-xs font-bold transition-all text-forest-800 hover:bg-parchment-100 flex items-center justify-center gap-1';
+        }
+      });
+
+      if (tabName === 'journey' && !document.getElementById('journey-active-detail').innerHTML.trim()) {
+        goToJourneyStop(0);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. INITIALIZATION ON WINDOW LOAD
+    // -------------------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', () => {
+      populatePOIDropdown();
+      renderZoneToolbar();
+      setupPanAndZoom();
+      // Initialize Inspector with flagship AyeR 1 & 2 ponds, while keeping full map view initially
+      renderInspectorCard(POI_DATA['ayer-ponds']);
+      document.getElementById('poi-quick-select').value = 'ayer-ponds';
+      goToJourneyStop(0);
+      // Reset camera back to full 13-acre overview on initial page load
+      applyViewBox('pulai', MAP_CONFIG.pulai.defaultVB);
+      document.getElementById('hud-zone-label').textContent = 'View: Full 13-Acre Pulai Trail';
+    });
+  </script>
+</body>
+</html>
